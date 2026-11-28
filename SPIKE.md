@@ -189,9 +189,11 @@ format — at the cost of more prompt plumbing.
 BotPsy's GGUF embeds a Qwen3.5 chat template with XML-like tool calls, **not**
 JSON calls. `spike/embedded-yzma/botpsy.go` implements its text-only,
 single-call-per-turn format. Unlike FunctionGemma, it starts a new assistant
-turn after each `<tool_response>`. The loop requires an explicit `finish`,
-rejects malformed calls and stops at eight turns or 2,048 generated tokens
-per turn (subject to context space). It uses temperature 0.3, top-p 0.95,
+turn after each `<tool_response>`. The loop accepts prose-only turns as final answers, tolerates prose
+around calls, executes parallel calls sequentially with results merged
+into one user turn, and feeds malformed calls back to the model as an
+error response; it stops at eight turns or 2,048 generated tokens per
+turn (subject to context space). It uses temperature 0.3, top-p 0.95,
 top-k 20, and presence penalty 1.5 over the last 64 generated tokens.
 
 On the RTX 3060, five runs per prompt and mode (seeds 1–5, fresh roots).
@@ -248,6 +250,33 @@ loop. All failures land in the same classes already catalogued for BotPsy:
 The classes are **model-family-level, not model-level**: the parked harness
 fixes (prose escape hatch, parallel-call parsing) and the LoRA fine-tune
 brief would benefit any Qwen3.5-family model we adopt.
+
+### Harness: tolerant in-process tool-call parser (the parked fixes, done)
+
+The model cards assume a server-side tool-call parser (llama.cpp's
+`--tool-call-parser qwen3.5`); the strict single-call loop was the wrong
+counterpart. `botpsy.go` now implements the equivalent in-process:
+
+- prose before, between and after calls is tolerated;
+- parallel calls in one turn parse and execute sequentially, with results
+  merged into one user turn (the template's back-to-back tool-message
+  rendering);
+- a prose-only turn is accepted as the final answer instead of erroring;
+- a malformed call is fed back to the model as an error tool response so it
+  can self-correct (maxTurns bounds the retry).
+
+Battery after the parser upgrade (same 10 tasks):
+
+| Model / mode | Before | After |
+|---|---:|---:|
+| Artemis-2B, thinking on | 6/10 | **7/10** |
+| Artemis-2B, thinking off | 3/10 | **6/10** |
+| BotPsy-0.8B, thinking on | 5/10 | **6/10** |
+
+Everything that still fails is model-side, and identical across both
+models: trailing-newline fidelity on copy/append, and literal-content
+adherence (paraphrasing "one" as 1, "first" as "line one"). That is
+exactly the LoRA fine-tune brief, now validated as family-level behavior.
 
 ## Model compatibility under yzma (reference)
 

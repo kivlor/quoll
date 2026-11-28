@@ -72,30 +72,75 @@ func botData(s string) string {
 	return strings.ReplaceAll(strings.TrimSpace(s), "<|", "<\\|")
 }
 
-func botToolResponse(result string) string {
-	return "<|im_start|>user\n<tool_response>\n" + botData(result) + "\n</tool_response>" + botEnd
+// botToolResponses renders tool results as one user turn, the way the
+// model's template merges back-to-back tool messages.
+func botToolResponses(results []string) string {
+	var b strings.Builder
+	b.WriteString("<|im_start|>user")
+	for _, r := range results {
+		b.WriteString("\n<tool_response>\n")
+		b.WriteString(botData(r))
+		b.WriteString("\n</tool_response>")
+	}
+	b.WriteString(botEnd)
+	return b.String()
 }
 
-func parseBotCall(text string) (string, map[string]string, error) {
-	_, text, found := strings.Cut(text, "<tool_call>\n<function=")
-	if !found || !strings.HasSuffix(text, "</function>\n</tool_call>") {
-		return "", nil, fmt.Errorf("expected one complete tool call")
+// botCallOpen and botCallClose are the exact wire tokens of the BotPsy /
+// Qwen3.5 XML tool-call format.
+const botCallOpen = "<tool_call>\n<function="
+const botCallClose = "</function>\n</tool_call>"
+
+type botCall struct {
+	name string
+	args map[string]string
+}
+
+// parseBotCalls extracts every complete tool call from text, tolerating
+// natural-language prose before, between and after the calls: the
+// in-process equivalent of the server-side tool-call parser these models
+// assume. Plain prose without call markers is not an error (the model
+// answered without a tool); a partial or malformed call is, so the loop
+// can feed it back for self-correction.
+func parseBotCalls(text string) ([]botCall, error) {
+	var calls []botCall
+	for {
+		_, rest, found := strings.Cut(text, botCallOpen)
+		if !found {
+			if strings.Contains(text, "<function") || strings.Contains(text, "</tool_call>") {
+				return nil, fmt.Errorf("truncated tool call")
+			}
+			return calls, nil
+		}
+		block, tail, closed := strings.Cut(rest, botCallClose)
+		if !closed {
+			return nil, fmt.Errorf("expected one complete tool call")
+		}
+		name, params, hasHeader := strings.Cut(block, ">\n")
+		if !hasHeader {
+			return nil, fmt.Errorf("missing function header")
+		}
+		args, err := parseBotCallParams(name, params)
+		if err != nil {
+			return nil, err
+		}
+		calls = append(calls, botCall{name: name, args: args})
+		text = tail
 	}
-	name, rest, ok := strings.Cut(strings.TrimSuffix(text, "</function>\n</tool_call>"), ">\n")
-	if !ok {
-		return "", nil, fmt.Errorf("missing function header")
-	}
+}
+
+func parseBotCallParams(name, rest string) (map[string]string, error) {
 	for _, t := range tools {
 		if t.Name != name {
 			continue
 		}
 		args := make(map[string]string)
 		for rest != "" {
-			rest, ok = strings.CutPrefix(rest, "<parameter=")
-			key, value, header := strings.Cut(rest, ">\n")
+			next, ok := strings.CutPrefix(rest, "<parameter=")
+			key, value, header := strings.Cut(next, ">\n")
 			value, tail, end := strings.Cut(value, "\n</parameter>\n")
 			if !ok || !header || !end {
-				return "", nil, fmt.Errorf("malformed parameter for %s", name)
+				return nil, fmt.Errorf("malformed parameter for %s", name)
 			}
 			valid := false
 			for _, p := range t.Params {
@@ -108,18 +153,18 @@ func parseBotCall(text string) (string, map[string]string, error) {
 				}
 			}
 			if _, dup := args[key]; dup || !valid {
-				return "", nil, fmt.Errorf("invalid or repeated parameter %q for %s", key, name)
+				return nil, fmt.Errorf("invalid or repeated parameter %q for %s", key, name)
 			}
 			args[key], rest = value, tail
 		}
 		for _, key := range t.Required {
 			if _, ok := args[key]; !ok {
-				return "", nil, fmt.Errorf("missing parameter %q for %s", key, name)
+				return nil, fmt.Errorf("missing parameter %q for %s", key, name)
 			}
 		}
-		return name, args, nil
+		return args, nil
 	}
-	return "", nil, fmt.Errorf("unknown function %q", name)
+	return nil, fmt.Errorf("unknown function %q", name)
 }
 
 func runBotPsy(dir, user string, thinking bool, seed uint32) error {
@@ -139,6 +184,7 @@ func runBotPsy(dir, user string, thinking bool, seed uint32) error {
 		generation += "\n</think>\n\n"
 	}
 	started := time.Now()
+	callsDone := 0
 	for turn := range maxTurns {
 		if err := llama.MemoryClear(mem, true); err != nil {
 			return err
@@ -161,17 +207,37 @@ func runBotPsy(dir, user string, thinking bool, seed uint32) error {
 			}
 		}
 		text = strings.TrimSpace(text)
-		name, args, err := parseBotCall(text)
+		calls, err := parseBotCalls(text)
 		if err != nil {
-			return fmt.Errorf("turn %d after %d generated tokens: %w (visible output %.160q)", turn+1, count, err, text)
+			// Not fatal: replay the model's own output plus the parse error
+			// as a tool response so it can correct itself; maxTurns bounds it.
+			fmt.Fprintf(os.Stderr, "[turn %d parse error: %v]\n", turn+1, err)
+			history += botAssistant + strings.TrimSpace(reasoning) + "\n</think>\n\n" + text + botEnd +
+				botToolResponses([]string{"error: " + err.Error()})
+			continue
 		}
-		if name == "finish" {
-			fmt.Fprintf(os.Stderr, "--- %d calls, %s total ---\n", turn+1, time.Since(started).Round(time.Millisecond))
-			fmt.Println(args["summary"])
+		if len(calls) == 0 {
+			if text == "" {
+				return fmt.Errorf("turn %d produced an empty response", turn+1)
+			}
+			// No call markers at all: the model answered in prose. Accept it
+			// as the final answer, like a server-side parser would.
+			fmt.Fprintf(os.Stderr, "--- %d calls, prose answer, %s total ---\n", callsDone, time.Since(started).Round(time.Millisecond))
+			fmt.Println(text)
 			return nil
 		}
-		result := botRunTool(root, name, args)
-		fmt.Fprintf(os.Stderr, "[call %s args=%v -> %.120q; %d tokens]\n", name, args, result, count)
+		var results []string
+		for _, c := range calls {
+			callsDone++
+			if c.name == "finish" {
+				fmt.Fprintf(os.Stderr, "--- %d calls, %s total ---\n", callsDone, time.Since(started).Round(time.Millisecond))
+				fmt.Println(c.args["summary"])
+				return nil
+			}
+			result := botRunTool(root, c.name, c.args)
+			fmt.Fprintf(os.Stderr, "[call %s args=%v -> %.120q; %d tokens]\n", c.name, c.args, result, count)
+			results = append(results, result)
+		}
 		// Replay the canonical assistant + tool turns, not an in-turn injection.
 		separator := ""
 		if !strings.HasPrefix(text, "<tool_call>") {
@@ -181,8 +247,9 @@ func runBotPsy(dir, user string, thinking bool, seed uint32) error {
 		} else {
 			separator = "\n"
 		}
-		history += botAssistant + strings.TrimSpace(reasoning) + "\n</think>\n\n" + separator + text + botEnd + botToolResponse(result)
+		history += botAssistant + strings.TrimSpace(reasoning) + "\n</think>\n\n" + separator + text + botEnd + botToolResponses(results)
 	}
+
 	return fmt.Errorf("tool-turn limit reached without finish")
 }
 

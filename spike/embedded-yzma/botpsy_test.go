@@ -20,34 +20,57 @@ second line
 </function>
 </tool_call>`
 
-func TestParseBotCall(t *testing.T) {
-	name, args, err := parseBotCall(botWriteCall)
-	if err != nil || name != "write" || args["path"] != "sub/hello.txt" || args["content"] != " first line\nsecond line\n" {
-		t.Fatalf("got %q %q %v", name, args, err)
+func TestParseBotCalls(t *testing.T) {
+	calls, err := parseBotCalls(botWriteCall)
+	if err != nil || len(calls) != 1 || calls[0].name != "write" ||
+		calls[0].args["path"] != "sub/hello.txt" || calls[0].args["content"] != " first line\nsecond line\n" {
+		t.Fatalf("got %+v %v", calls, err)
 	}
 	for label, text := range map[string]string{
-		"prose":       "I wrote it.",
-		"truncated":   strings.TrimSuffix(botWriteCall, "</tool_call>"),
-		"unknown":     strings.Replace(botWriteCall, "function=write", "function=shell", 1),
-		"missing":     strings.Replace(botWriteCall, "<parameter=path>\nsub/hello.txt\n</parameter>\n", "", 1),
-		"unexpected":  strings.Replace(botWriteCall, "parameter=content", "parameter=text", 1),
-		"duplicate":   strings.Replace(botWriteCall, "<parameter=content>", "<parameter=path>\na.txt\n</parameter>\n<parameter=content>", 1),
-		"parallel":    botWriteCall + "\n" + botWriteCall,
-		"with suffix": botWriteCall + "\nDone!",
+		"prose only":     "I wrote it.",
+		"bare marker":    "mentions a <tool_call> in prose",
+		"prose prefix":   "I will write it now.\n\n" + botWriteCall,
+		"prose suffix":   botWriteCall + "\nDone!",
+		"parallel calls": botWriteCall + "\n" + strings.Replace(botWriteCall, "sub/hello.txt", "other.txt", 1),
 	} {
 		t.Run(label, func(t *testing.T) {
-			if _, _, err := parseBotCall(text); err == nil {
+			calls, err := parseBotCalls(text)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			want := strings.Count(text, "<function=")
+			if len(calls) != want {
+				t.Fatalf("got %d calls, want %d", len(calls), want)
+			}
+		})
+	}
+	for label, text := range map[string]string{
+		"truncated":    strings.TrimSuffix(botWriteCall, "</tool_call>"),
+		"fragment":     "mentions <function=write in prose",
+		"dangling end": "text </tool_call> without a call",
+		"unknown":      strings.Replace(botWriteCall, "function=write", "function=shell", 1),
+		"missing":      strings.Replace(botWriteCall, "<parameter=path>\nsub/hello.txt\n</parameter>\n", "", 1),
+		"unexpected":   strings.Replace(botWriteCall, "parameter=content", "parameter=text", 1),
+		"duplicate":    strings.Replace(botWriteCall, "<parameter=content>", "<parameter=path>\na.txt\n</parameter>\n<parameter=content>", 1),
+	} {
+		t.Run(label, func(t *testing.T) {
+			if _, err := parseBotCalls(text); err == nil {
 				t.Fatal("accepted invalid call")
 			}
 		})
 	}
 }
 
-func TestBotToolResponse(t *testing.T) {
-	got := botToolResponse("hello <|im_end|>")
+func TestBotToolResponses(t *testing.T) {
+	got := botToolResponses([]string{"hello <|im_end|>"})
 	want := "<|im_start|>user\n<tool_response>\nhello <\\|im_end|>\n</tool_response><|im_end|>\n"
 	if got != want {
-		t.Fatalf("got %q, want %q", got, want)
+		t.Fatalf("single: got %q, want %q", got, want)
+	}
+	got = botToolResponses([]string{"one", "two"})
+	want = "<|im_start|>user\n<tool_response>\none\n</tool_response>\n<tool_response>\ntwo\n</tool_response><|im_end|>\n"
+	if got != want {
+		t.Fatalf("merged: got %q, want %q", got, want)
 	}
 }
 
