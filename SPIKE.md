@@ -227,6 +227,28 @@ at revision `17bb36aa29c58fcde8e321aaaad3f2f7372aa655`. Its SHA-256 matched the
 publisher's LFS hash. Downloading the weights and libraries is setup only;
 the binary uses no server or network at runtime.
 
+### Cross-check: TurinTech Qwen3.5-2B-Artemis (Q5_K_M)
+
+Same family as BotPsy's base, so `botpsy.go` ran it with zero integration
+work — the embedded template differs from BotPsy's only by `{% generation %}`
+training markers (rendered text identical). Apache-2.0, sha256 pinned from
+the model card, 1.4 GB, loads in ~0.6 s, ~1.3–4.2 s per battery task on GPU.
+
+On the 10-task battery (same protocol as BotPsy round 3): **6/10 thinking on**
+(vs BotPsy 5/10), **3/10 thinking off**. Thinking off makes it answer in
+prose instead of calling `finish` — the card recommends thinking off for tool
+calls, but that assumes a server-side tool parser, not our finish-terminated
+loop. All failures land in the same classes already catalogued for BotPsy:
+
+- trailing-newline fidelity on copy/append (systematic)
+- parallel `<tool_call>` blocks in one turn (Qwen3.5-family behavior; our
+  single-call parser rejects)
+- literal-content adherence and prose-instead-of-finish (mode-dependent)
+
+The classes are **model-family-level, not model-level**: the parked harness
+fixes (prose escape hatch, parallel-call parsing) and the LoRA fine-tune
+brief would benefit any Qwen3.5-family model we adopt.
+
 ## Model compatibility under yzma (reference)
 
 **yzma runs any GGUF that llama.cpp supports** — it is purego/libffi over the
@@ -304,6 +326,8 @@ architectures are out until upstream adds them).
   (llama.cpp v1.1.0, CUDA build, sha256-pinned)
 - `~/models/functiongemma-270m-it-Q4_K_M.gguf` (253 MB) — the round-2 model
 - `~/models/botpsy-0.8b-q8_0.gguf` (812 MB) — the round-3 model
+- `~/models/qwen3.5-2b-artemis-q5_k_m.gguf` (1.4 GB, TurinTech sha256-pinned)
+  — the cross-check model
 - `~/models/qwen2.5-coder-{0.5b,1.5b,3b}-instruct-q4_k_m.gguf` (+ goinfer's
   `.giw` transcode caches)
 - pre-existing: `~/.cache/llama.cpp/Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf`
