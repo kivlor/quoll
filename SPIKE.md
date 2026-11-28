@@ -5,8 +5,8 @@ Goal: replace quoll's remote OpenAI-compatible API with a local/embedded model
 
 **Round 2 constraint: the process must not reach out — no HTTP loop, no local
 server. Self-contained in-process inference only.** The round-1 findings
-below are kept for comparison; the self-contained route is yzma +
-FunctionGemma, verified in round 2 (see the last two sections).
+below are kept for comparison; yzma runs both FunctionGemma and BotPsy
+in-process. BotPsy passed the read→write smoke test that FunctionGemma failed.
 
 All measurements from this machine: Ryzen 5 600X (12 threads), 31 GB RAM,
 RTX 3060 12 GB, Go 1.26.5.
@@ -184,26 +184,126 @@ format — at the cost of more prompt plumbing.
   extract to a cache dir at startup (yzma's `download` package already does
   version-pinned extraction; nothing at run time touches the network).
 
-## Recommendation (updated for the no-network constraint)
+## Verified (round 3): yzma + BotPsy-0.8B Q8_0
 
-1. **Route**: yzma (purego over llama.cpp) as the in-process engine.
-2. **Model**: FunctionGemma-270M-it for the tool loop — self-contained,
-   deterministic, ~170 ms agent turns on CPU. quoll owns the FunctionGemma
-   wire-format rendering (spike code is a working reference).
-3. **Reliability plan**: the 270M is reliable only on the exact task shapes it
-   was trained for — budget a fine-tune on quoll's four tools (find/read/
-   write/finish) with Google's published recipe before treating it as
-   production-ready; until then expect BFCL-Simple-class quality (~60% on
-   varied phrasing, ~100% on templated/repeated tasks).
-4. **Escape hatch**: same harness, bigger GGUF (Qwen 1.5B–7B) if fine-tuning
-   is off the table; grammar-sampler forcing replaces goinfer's
-   `tool_choice: required` in-process.
+BotPsy's GGUF embeds a Qwen3.5 chat template with XML-like tool calls, **not**
+JSON calls. `spike/embedded-yzma/botpsy.go` implements its text-only,
+single-call-per-turn format. Unlike FunctionGemma, it starts a new assistant
+turn after each `<tool_response>`. The loop requires an explicit `finish`,
+rejects malformed calls and stops at eight turns or 2,048 generated tokens
+per turn (subject to context space). It uses temperature 0.3, top-p 0.95,
+top-k 20, and presence penalty 1.5 over the last 64 generated tokens.
+
+On the RTX 3060, five runs per prompt and mode (seeds 1–5, fresh roots).
+Success means an exact file-byte match **and** a `finish` call. Times exclude
+model load (~0.44–0.56 s):
+
+| Task | Thinking on (publisher default recommendation) | Thinking off |
+|---|---:|---:|
+| `Create hello.txt containing exactly the word hi` | 5/5, 1.04–1.25 s | 5/5, 0.53–0.61 s |
+| `Create a file named alt.txt containing the text quolls rock` | 5/5, 1.03–1.12 s | 5/5, 0.54–0.56 s |
+| `Read source.txt and write its exact contents to copy.txt` | 5/5, 1.82–2.85 s | 5/5, 0.73–0.76 s |
+
+`source.txt` held `hello from quoll` with no trailing newline. Both CPU
+(thinking off, 2.91 s on the simple task) and GPU (thinking on, 1.11 s on the
+simple task) also passed with a fresh network namespace (`unshare -Urn`).
+This is a small smoke battery, not a general tool-calling benchmark. The spike
+still re-prefills the transcript each turn, limits tool-result reads to 4 KiB,
+and has neither parallel tool calls nor grammar-constrained decoding.
+
+Build from `spike/embedded-yzma/` and run against local artifacts:
+
+```sh
+go build -o /tmp/quoll-yzma .
+root=$(mktemp -d)
+/tmp/quoll-yzma -format botpsy -thinking=false -gpu \
+  -lib "$HOME/yzma-lib" -model "$HOME/models/botpsy-0.8b-q8_0.gguf" \
+  -root "$root" 'Create hello.txt containing exactly the word hi'
+printf hi | cmp - "$root/hello.txt"
+```
+
+The 812 MB GGUF came from [`qvac/BotPsy-0.8B-GGUFs`](https://huggingface.co/qvac/BotPsy-0.8B-GGUFs)
+at revision `17bb36aa29c58fcde8e321aaaad3f2f7372aa655`. Its SHA-256 matched the
+publisher's LFS hash. Downloading the weights and libraries is setup only;
+the binary uses no server or network at runtime.
+
+## Model compatibility under yzma (reference)
+
+**yzma runs any GGUF that llama.cpp supports** — it is purego/libffi over the
+prebuilt llama.cpp shared libraries (here: yzma v1.34.0, pinned llama.cpp
+v1.1.0 libs, sha256-verified), so model support is llama.cpp's, not a subset
+invented by the binding. That is ~201k GGUF models on Hugging Face today.
+What yzma adds or removes is about the *API surface*, not the model list.
+
+### Model types that load and generate
+
+| Type | Examples | Status under yzma |
+|---|---|---|---
+| Dense chat/instruct transformers | Qwen2/2.5/3, Llama 3.x, Gemma 2/3, Mistral, Phi, MiniCPM, SmolLM, TinyLlama | works (round 1 used Qwen2.5-Coder GGUFs; yzma docs vet several) |
+| Hybrid SSM / Gated DeltaNet | **Qwen3.5 (0.8B/2B/4B/9B)**, BotPsy, Qwen3-Next, Falcon-H1, Jamba, Mamba | **verified on this branch** (BotPsy = Qwen3.5-0.8B arch, CPU + CUDA) |
+| MoE | Qwen3-30B-A3B, Qwen3-Coder-30B-A3B, DeepSeek, Mixtral, gpt-oss, small upcycled MoEs (PowerMoE-3B/A800M) | loads via llama.cpp's MoE path; MoE-expert-to-RAM offload (`--cpu-moe`) is a llama.cpp *server/binary* feature — yzma exposes only `NGpuLayers`, so the optimal attention-on-GPU/experts-on-CPU split needs checking before relying on it. Moot for small MoEs that fit in VRAM anyway |
+| Vision-language (VLM) | Qwen3-VL-2B, LFM2.5-VL-1.6B, SmolVLM2-500M, moondream | supported via `pkg/mtmd` + an `mmproj` projector file; irrelevant for quoll, but note Qwen3.5 dense models are natively multimodal and work text-only without the projector |
+| Vision-language-action (VLA) | Pelican1.0-VL-3B, InternVLA | bounding-box action models; runs, not relevant |
+| Embedding models | nomic etc. | supported (llama-embedding ships in the lib dir) |
+
+Not supported: anything llama.cpp does not load — RWKV (needs rwkv.cpp), most
+non-transformer research checkpoints, and weights not yet converted to GGUF
+(`convert_hf_to_gguf.py` covers llama.cpp-supported archs; custom-code HF
+architectures are out until upstream adds them).
+
+### API-surface caveats that shape model choice (learned here)
+
+- **Tool-call plumbing is ours.** llama.cpp's tools-aware chat rendering lives
+  in C++ `common/`, not the C API yzma wraps. Any model quoll adopts needs its
+  tool-call format hand-rendered (done for FunctionGemma's custom wire format
+  and BotPsy's Qwen3.5 ChatML/XML). Choosing a model whose template quoll
+  already renders is a real cost saver — any Qwen3.5-family model reuses
+  `botpsy.go`'s renderer.
+- **Templates are strings, not Jinja.** `ModelChatTemplate`/`ChatApplyTemplate`
+  apply the embedded template; there is no Jinja engine, so anything fancy
+  (filters like `tojson`) must be hand-rendered and byte-diffed against the
+  model's own template (the round-2 method).
+- **GBNF grammars ARE exposed** (sampler chains), so grammar-forced tool calls —
+  the round-1 `tool_choice: required` trick — is available in-process for any
+  model whose tool format can be written as a grammar.
+- **Vet each model+quant pair.** Round 1's lesson (goinfer transcode produced
+  garbage on a 3B) generalizes: never assume a GGUF decodes correctly; run a
+  smoke task first.
+
+### Practical envelope for "small, many at once, low-end floor"
+
+- A ≤2B dense Q4_K_M is ~0.4–1.4 GB; a 4B is ~2.5 GB; each also needs KV cache
+  (a few hundred MB at quoll-sized contexts, less on Gated DeltaNet models
+  like Qwen3.5, which keep KV small). Several instances fit this machine's
+  12 GB GPU with room to spare; a CPU/Vulkan-only lib subset (no CUDA toolkit
+  needed) drops the low-end floor further. One model per process is what the
+  spike does today; multiple models in one process is unverified.
+- Backends by platform (from yzma's install docs): Linux CUDA/Vulkan/HIP/ROCm/
+  SYCL/OpenVINO, macOS Metal, Windows CUDA/Vulkan/HIP/SYCL/OpenCL/OpenVINO,
+  Raspberry Pi 4/5, Jetson Orin, WASM/WebGPU. `yzma install` picks and pins
+  the right prebuilt libs.
+- Quant ladder: start Q4_K_M, step up to Q8_0 if answers degrade, down to
+  IQ4_XS/Q2 when memory-starved (round 3 used Q8_0; Q4_K_M of BotPsy is ~529 MB).
+- What to check before adopting any candidate: (1) GGUF exists or converts,
+  (2) quoll can render its chat template + tool-call format, (3) smoke task
+  passes on the exact quant, (4) license. The tool-call format is the one that
+  usually decides the integration effort.
+
+## Recommendation (updated after BotPsy)
+
+- Keep **yzma** as the in-process engine. Carry **BotPsy Q8_0** forward for
+  multi-step tool use; it completed the read→write smoke task in both modes.
+- Try thinking off first for short file tasks, but test a broader suite before
+  changing the default. The publisher trains and evaluates with thinking on.
+- Keep **FunctionGemma-270M-it** as the smaller option for narrow workflows
+  where its 253 MB weights and simpler tool loop matter more than flexibility.
 
 ## Artifacts on this machine
 
 - `~/bin/goinfer-serve` (v0.25.0) and `~/go/bin/yzma` + `~/yzma-lib/`
   (llama.cpp v1.1.0, CUDA build, sha256-pinned)
 - `~/models/functiongemma-270m-it-Q4_K_M.gguf` (253 MB) — the round-2 model
+- `~/models/botpsy-0.8b-q8_0.gguf` (812 MB) — the round-3 model
 - `~/models/qwen2.5-coder-{0.5b,1.5b,3b}-instruct-q4_k_m.gguf` (+ goinfer's
   `.giw` transcode caches)
 - pre-existing: `~/.cache/llama.cpp/Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf`

@@ -1,4 +1,4 @@
-// Spike: self-contained in-process agent loop on FunctionGemma-270M via yzma
+// Spike: self-contained in-process agent loops on FunctionGemma and BotPsy via yzma
 // (purego/libffi over llama.cpp — no cgo, no server, no network).
 //
 // Usage:
@@ -150,9 +150,17 @@ func main() {
 	modelPath := flag.String("model", "", "path to a GGUF model file")
 	root := flag.String("root", ".", "root directory for tools")
 	dumpTemplate := flag.Bool("dump-template", false, "print the embedded chat template and exit")
+	format := flag.String("format", "functiongemma", "model protocol: functiongemma or botpsy")
+	gpu := flag.Bool("gpu", false, "offload model layers to the GPU")
+	thinking := flag.Bool("thinking", true, "enable BotPsy thinking mode")
+	seed := flag.Uint("seed", 1, "BotPsy sampling seed")
 	flag.Parse()
 	user := strings.TrimSpace(strings.Join(flag.Args(), " "))
-	if *modelPath == "" || user == "" {
+	if *format != "functiongemma" && *format != "botpsy" {
+		fmt.Fprintln(os.Stderr, "unknown model format:", *format)
+		os.Exit(2)
+	}
+	if *modelPath == "" || (user == "" && !*dumpTemplate) {
 		fmt.Fprintln(os.Stderr, "need -model <file> and a prompt argument")
 		os.Exit(2)
 	}
@@ -168,7 +176,10 @@ func main() {
 	t0 := time.Now()
 	var err error
 	mp := llama.ModelDefaultParams()
-	if os.Getenv("FG_GPU") != "" {
+	if *format == "botpsy" {
+		mp.NGpuLayers = 0 // use CPU unless explicitly offloaded
+	}
+	if *gpu || os.Getenv("FG_GPU") != "" {
 		mp.NGpuLayers = 99 // offload everything to the GPU
 	}
 	model, err = llama.ModelLoadFromFile(*modelPath, mp)
@@ -181,7 +192,7 @@ func main() {
 
 	if *dumpTemplate {
 		fmt.Println(llama.ModelChatTemplate(model, ""))
-		os.Exit(0)
+		return
 	}
 
 	cp := llama.ContextDefaultParams()
@@ -193,9 +204,18 @@ func main() {
 	}
 	defer llama.Free(lctx)
 
-	sampler = llama.SamplerChainInit(llama.SamplerChainDefaultParams())
-	llama.SamplerChainAdd(sampler, llama.SamplerInitGreedy()) // reproducible
 	fmt.Fprintf(os.Stderr, "model loaded in %s\n", time.Since(t0).Round(time.Millisecond))
+	if *format == "botpsy" {
+		if err := runBotPsy(*root, user, *thinking, uint32(*seed)); err != nil {
+			fmt.Fprintln(os.Stderr, "botpsy:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	sampler = llama.SamplerChainInit(llama.SamplerChainDefaultParams())
+	defer llama.SamplerFree(sampler)
+	llama.SamplerChainAdd(sampler, llama.SamplerInitGreedy()) // reproducible
 
 	dev := "You are quoll, a small coding agent working inside one directory (your root). " +
 		"You find, read, and write files to complete the user's task. " +
