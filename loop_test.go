@@ -78,7 +78,7 @@ func TestLoopDirectAnswer(t *testing.T) {
 	if gotReq.Model != "test-model" {
 		t.Errorf("model = %q", gotReq.Model)
 	}
-	if len(gotReq.Tools) != 3 || gotReq.ToolChoice != "auto" {
+	if len(gotReq.Tools) != 4 || gotReq.ToolChoice != "required" {
 		t.Errorf("tools/tool_choice not sent: %+v %q", gotReq.Tools, gotReq.ToolChoice)
 	}
 	if gotReq.Messages[0].Role != "user" {

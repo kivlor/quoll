@@ -28,6 +28,9 @@ var toolSchemas = []toolDef{
 	{Type: "function", Function: toolDefFn{Name: "write",
 		Description: "Overwrite a whole file with new content, creating parent dirs as needed. Paths are root-relative.",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"root-relative file path"},"content":{"type":"string","description":"complete new file content"}},"required":["path","content"]}`)}},
+	{Type: "function", Function: toolDefFn{Name: "finish",
+		Description: "Call this exactly once when the task is complete, instead of answering in plain text.",
+		Parameters:  json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string","description":"short summary of what you did"}},"required":["summary"]}`)}},
 }
 
 type toolFunc func(root, rawArgs string) (string, error)

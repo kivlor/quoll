@@ -75,6 +75,19 @@ func (l *loop) Run(ctx context.Context, msgs []message) (message, error) {
 			return assistant, nil // final answer
 		}
 		for _, tc := range assistant.ToolCalls {
+			// finish ends the run: tiny models under tool_choice=required can
+			// only stop by calling a tool, so this is the loop's exit hatch.
+			if tc.Function.Name == "finish" {
+				var args struct {
+					Summary string `json:"summary"`
+				}
+				if err := json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil || args.Summary == "" {
+					args.Summary = tc.Function.Arguments
+				}
+				final := message{Role: "assistant", Content: args.Summary}
+				l.append(msgs, final) // transcript hook fires via OnAppend
+				return final, nil
+			}
 			msgs = l.append(msgs, message{
 				Role:       "tool",
 				Content:    runTool(l.Root, tc.Function.Name, tc.Function.Arguments, l.MaxTool),
@@ -98,7 +111,7 @@ func (l *loop) append(msgs []message, m message) []message {
 // errors, then failing with the last error (including the response body).
 func (l *loop) chat(ctx context.Context, msgs []message) (chatResponse, error) {
 	body, err := json.Marshal(chatRequest{
-		Model: l.Model, Messages: msgs, Tools: l.Tools, ToolChoice: "auto",
+		Model: l.Model, Messages: msgs, Tools: l.Tools, ToolChoice: "required",
 	})
 	if err != nil {
 		return chatResponse{}, err
