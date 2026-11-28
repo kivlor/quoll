@@ -23,9 +23,9 @@ func jail(root, p string) (string, error) {
 			return "", errors.New("path escapes root: " + p)
 		}
 	}
-	// Resolve the deepest existing ancestor so symlinked components cannot redirect
-	// the final path outside root.
-	full, cur, suffix := filepath.Join(root, cp), filepath.Join(root, cp), []string{}
+	// Resolve the deepest existing ancestor so symlinked components cannot escape.
+	cur, suffix := filepath.Join(root, cp), []string{}
+	var full string
 	for {
 		if real, err := filepath.EvalSymlinks(cur); err == nil {
 			full = filepath.Join(real, filepath.Join(suffix...))

@@ -231,7 +231,9 @@ func TestLoopUnknownToolRecovers(t *testing.T) {
 	var toolResults []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req chatRequest
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("bad request body: %v", err)
+		}
 		for _, m := range req.Messages {
 			if m.Role == "tool" {
 				toolResults = append(toolResults, m.Content)
@@ -268,7 +270,9 @@ func TestLoopToolErrorIsData(t *testing.T) {
 	var toolResults []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req chatRequest
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("bad request body: %v", err)
+		}
 		for _, m := range req.Messages {
 			if m.Role == "tool" {
 				toolResults = append(toolResults, m.Content)
@@ -352,7 +356,9 @@ func TestLoopEndToEndViaTranscript(t *testing.T) {
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req chatRequest
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("bad request body: %v", err)
+		}
 		n := 0
 		for _, m := range req.Messages {
 			if m.Role == "tool" {

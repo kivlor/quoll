@@ -67,7 +67,7 @@ func toolFind(root, raw string) (string, error) {
 // listFiles walks root for regular files (root-relative slash paths), pruning hidden entries and never following symlinks.
 func listFiles(root string) []string {
 	var rels []string
-	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error { // walkfn never errors
 		if err != nil {
 			return nil // unreadable entry: skip
 		}
