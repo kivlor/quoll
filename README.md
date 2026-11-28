@@ -4,23 +4,57 @@
 
 # quoll
 
-A minimal agent harness in Go: one binary, three tools (`find`, `read`,
-`write`), works against any OpenAI-compatible endpoint, standard library
-only. The model loops — prompt → tool calls → results → … — until it
-answers, jailed inside one root directory.
+A self-contained coding agent in Go: one binary, three tools (`find`, `read`,
+`write`), an embedded local model, and no server. The `quoll` process loads a
+Qwen3.5-family GGUF, generates a turn in-process (yzma/llama.cpp via purego,
+no cgo, no network), executes any tool calls, and feeds the results back until
+it answers — jailed inside one root directory.
+
+There is no HTTP endpoint, API key, model server, subprocess, or remote
+fallback. This is the embedded design in [PRD-embedded.md](PRD-embedded.md);
+the original HTTP-based PRD is kept at [PRD.md](PRD.md) for history.
+
+## Install
+
+The CLI looks for `lib/` and `model.gguf` beside its executable when no
+paths are specified. You can stage those assets yourself for offline use.
+A pinned, validated release bundle is not yet provided.
+
+For a source build you need Go 1.26+, a directory of llama.cpp shared libs,
+and a compatible Qwen3.5-family GGUF locally:
+
+    make build            # CGO_ENABLED=0
+
+## Usage
+
+    quoll -lib ./lib -model ./model.gguf -root . \
+        "find the TODO comments in *.go files and collect them into TODOS.md"
+
+The model path and library dir can also come from `QUOLL_MODEL` / `QUOLL_LIB`
+(or `YZMA_LIB`). Flags: `-root`, `-lib`, `-model`, `-max-steps`, `-max-tool`,
+`-max-tokens`, `-session`, `-thinking`, `-seed`, `-gpu`, `-version`. Prompt
+comes from the trailing arguments or stdin (heredoc-friendly).
+
+Each run is saved as JSONL under `.quoll/`; resume with `-session <file>`, and
+running with `-session <file>` and no prompt replays the last answer.
+`read` returns raw text, preserving line endings and surrounding whitespace.
+Check the resulting files: normal completion does not verify the model’s claims.
+
+## Adapter
+
+All Qwen3.5-family wire-format knowledge (ChatML turns, `<think>` reasoning,
+XML tool calls) lives in `adapter.go`. The same adapter and executable run any
+checkpoint whose format matches this family subset — e.g. BotPsy-0.8B and
+Qwen3.5-2B-Artemis — without code changes. Model-format details stay out of
+the tool implementations and the transcript schema. See `embedded.go` for the
+in-process engine and `loop.go` for the turn/tool loop.
 
 ## Build & test
 
-    make build   # or: go build -o quoll .
-    make test    # loop tests run against a canned OpenAI-shaped httptest server
+    make test       # offline unit tests (fake generator; no model needed)
+    make lint       # go vet + gofmt
+    go test -race -count=1 ./...   # race detector needs CGO_ENABLED=1
 
-## Example
-
-    quoll -model gpt-4o-mini -base-url http://localhost:8080/v1 \
-        "find the TODO comments in *.go files and collect them into TODOS.md"
-
-Config via flags (`-root`, `-model`, `-base-url`, `-api-key`,
-`-max-steps`, `-max-tool`, `-session`, `-system`) or env
-(`QUOLL_MODEL`, `QUOLL_BASE_URL`, `QUOLL_API_KEY`, `OPENAI_API_KEY`).
-Each run is saved as JSONL under `.quoll/`; resume with
-`-session <file>` (no prompt replays the last answer).
+An engine smoke test gated on `QUOLL_TEST_LIB` + `QUOLL_TEST_MODEL` loads a
+real checkpoint; model-driven acceptance tasks are described in the release
+gate of PRD-embedded.md.

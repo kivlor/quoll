@@ -61,5 +61,6 @@ func isDriveAbs(p string) bool {
 }
 
 func within(root, p string) bool {
-	return p == root || strings.HasPrefix(p, root+string(filepath.Separator))
+	rel, err := filepath.Rel(root, p)
+	return err == nil && filepath.IsLocal(rel)
 }

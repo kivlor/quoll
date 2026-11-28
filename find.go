@@ -35,14 +35,19 @@ func toolFind(root, raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return "", err
+	}
+	defer dir.Close()
 	grep, blocks, more := strings.ToLower(a.Grep), []string{}, 0
-	for _, rel := range listFiles(root) {
+	for _, rel := range listFiles(dir.FS()) {
 		if re != nil && !matchGlob(re, reAlt, a.Glob, rel) {
 			continue
 		}
 		block := rel
 		if grep != "" {
-			lines, ok := grepFile(filepath.Join(root, filepath.FromSlash(rel)), grep)
+			lines, ok := grepFile(dir, rel, grep)
 			if !ok || len(lines) == 0 {
 				continue
 			}
@@ -65,14 +70,13 @@ func toolFind(root, raw string) (string, error) {
 }
 
 // listFiles walks root for regular files (root-relative slash paths), pruning hidden entries and never following symlinks.
-func listFiles(root string) []string {
+func listFiles(root fs.FS) []string {
 	var rels []string
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error { // walkfn never errors
+	_ = fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error { // walkfn never errors
 		if err != nil {
 			return nil // unreadable entry: skip
 		}
-		rel, rerr := filepath.Rel(root, p)
-		if rerr != nil || rel == "." {
+		if p == "." {
 			return nil
 		}
 		if strings.HasPrefix(d.Name(), ".") { // hidden dirs prune, files skip
@@ -81,10 +85,10 @@ func listFiles(root string) []string {
 			}
 			return nil
 		}
-		if d.Type()&fs.ModeSymlink != 0 || d.IsDir() {
+		if !d.Type().IsRegular() {
 			return nil
 		}
-		rels = append(rels, filepath.ToSlash(rel))
+		rels = append(rels, p)
 		return nil
 	})
 	return rels
@@ -126,8 +130,8 @@ func globRegexp(pat string) (*regexp.Regexp, error) {
 
 // grepFile returns up to 5 matching lines ("%4d: text") from p, or ok=false
 // for unreadable or binary-looking files (NUL in first 8192 bytes).
-func grepFile(p, needle string) ([]string, bool) {
-	f, err := os.Open(p)
+func grepFile(root *os.Root, p, needle string) ([]string, bool) {
+	f, err := root.Open(p)
 	if err != nil {
 		return nil, false
 	}

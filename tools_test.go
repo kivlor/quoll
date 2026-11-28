@@ -147,18 +147,19 @@ func TestRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out, "   1: x\n") {
-		t.Fatalf("bad format:\n%s", out)
+	if out != content.String() {
+		t.Fatalf("read altered file content: %q", out)
 	}
-	if !strings.Contains(out, "  10: xxxxxxxxxx") {
-		t.Fatalf("missing last line:\n%s", out)
+	writeFixture(t, root, "raw.txt", "  hello\r\n\nno final newline")
+	if out := runTool(root, "read", `{"path":"raw.txt"}`, 20000); out != "  hello\r\n\nno final newline" {
+		t.Fatalf("read altered whitespace: %q", out)
 	}
 
 	out, err = toolRead(root, `{"path":"f.txt","offset":3,"limit":2}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "   3: xxx\n   4: xxxx\n" {
+	if out != "xxx\nxxxx\n\n... [more lines; resume at line 5]" {
 		t.Fatalf("offset/limit gave:\n%q", out)
 	}
 }

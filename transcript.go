@@ -17,6 +17,7 @@ type record struct {
 	TS         string     `json:"ts"`
 	Role       string     `json:"role"`
 	Content    string     `json:"content,omitempty"`
+	Reasoning  string     `json:"reasoning,omitempty"`
 	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	Name       string     `json:"name,omitempty"`
@@ -26,7 +27,24 @@ func newTranscript(path string) (*transcript, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	return &transcript{f: f}, nil
+}
+
+// Implicit transcripts must not follow a workspace .quoll symlink outside root.
+func newWorkspaceTranscript(root, path string) (*transcript, error) {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	if err := dir.MkdirAll(".quoll", 0o700); err != nil {
+		return nil, err
+	}
+	f, err := dir.OpenFile(filepath.Join(".quoll", filepath.Base(path)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +54,7 @@ func newTranscript(path string) (*transcript, error) {
 func (t *transcript) append(m message) error {
 	rec := record{
 		TS: time.Now().UTC().Format(time.RFC3339Nano), Role: m.Role,
-		Content: m.Content, ToolCalls: m.ToolCalls,
+		Content: m.Content, Reasoning: m.Reasoning, ToolCalls: m.ToolCalls,
 		ToolCallID: m.ToolCallID, Name: m.Name,
 	}
 	line, err := json.Marshal(rec)
@@ -46,7 +64,7 @@ func (t *transcript) append(m message) error {
 	if _, err := t.f.Write(append(line, '\n')); err != nil {
 		return err
 	}
-	return t.f.Sync()
+	return nil // unbuffered writes; no fsync required per turn
 }
 
 func (t *transcript) close() error { return t.f.Close() }
@@ -67,9 +85,14 @@ func loadTranscript(path string) ([]message, error) {
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			return nil, fmt.Errorf("%s:%d: bad transcript line: %v", path, i+1, err)
 		}
+		switch rec.Role {
+		case "system", "user", "assistant", "tool":
+		default:
+			return nil, fmt.Errorf("%s:%d: unsupported transcript role %q", path, i+1, rec.Role)
+		}
 		msgs = append(msgs, message{
-			Role: rec.Role, Content: rec.Content, ToolCalls: rec.ToolCalls,
-			ToolCallID: rec.ToolCallID, Name: rec.Name,
+			Role: rec.Role, Content: rec.Content, Reasoning: rec.Reasoning,
+			ToolCalls: rec.ToolCalls, ToolCallID: rec.ToolCallID, Name: rec.Name,
 		})
 	}
 	return msgs, nil

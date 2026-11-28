@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,26 +9,21 @@ import (
 )
 
 // main_test covers the CLI layer: run() with flags, stdin prompt, missing
-// config, version, and session replay.
+// config, version, and session replay. newEngineFn is swapped for a fake
+// generator so no native libs or GGUF are needed.
 
-// newFakeOpenAI returns a canned OpenAI-compatible chat-completions server
-// that walks the given scripted responses (content or tool call).
-func newFakeOpenAI(t *testing.T, responses []string) *httptest.Server {
+// installFakeEngine swaps newEngineFn for the duration of the test and
+// returns the underlying scripted generator. fakeGen has a no-op Close, so it
+// satisfies modelEngine.
+func installFakeEngine(t *testing.T, steps ...fakeStep) *fakeGen {
 	t.Helper()
-	var n int
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/chat/completions" {
-			w.WriteHeader(404)
-			return
-		}
-		if n >= len(responses) {
-			t.Errorf("script exhausted after %d responses", n)
-			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"script exhausted"}}]}`)
-			return
-		}
-		fmt.Fprint(w, responses[n])
-		n++
-	}))
+	gen := &fakeGen{steps: steps}
+	orig := newEngineFn
+	newEngineFn = func(_, _ string, _ engineConfig) (modelEngine, error) {
+		return gen, nil
+	}
+	t.Cleanup(func() { newEngineFn = orig })
+	return gen
 }
 
 func TestCLIVersion(t *testing.T) {
@@ -41,15 +34,20 @@ func TestCLIVersion(t *testing.T) {
 
 func TestCLIMissingModel(t *testing.T) {
 	t.Setenv("QUOLL_MODEL", "")
-	code := run([]string{"-base-url", "http://localhost:1", "hi"})
+	t.Setenv("YZMA_LIB", "")
+	t.Setenv("QUOLL_LIB", "")
+	installFakeEngine(t, fakeStep{text: "should not run"})
+	// Even with the engine faked, a missing model path is rejected by flags
+	// validation before inference. Point -lib so the check that fires is model.
+	code := run([]string{"-lib", "/tmp/fake-lib", "hi"})
 	if code == 0 {
 		t.Fatal("missing model should fail")
 	}
 }
 
 func TestCLIBadRoot(t *testing.T) {
-	t.Setenv("QUOLL_MODEL", "m")
-	code := run([]string{"-root", "/nonexistent-dir-xyz", "hi"})
+	installFakeEngine(t, fakeStep{text: "should not run"})
+	code := run([]string{"-root", "/nonexistent-dir-xyz", "-model", "m.gguf", "hi"})
 	if code == 0 {
 		t.Fatal("bad root should fail")
 	}
@@ -58,11 +56,10 @@ func TestCLIBadRoot(t *testing.T) {
 func TestCLIStdinPrompt(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "a.go", "package a // TODO: x\n")
-	srv := newFakeOpenAI(t, []string{
-		assistantJSON("", call("c1", "find", map[string]string{"glob": "*.go"})),
-		assistantJSON("found the TODO"),
-	})
-	defer srv.Close()
+	gen := installFakeEngine(t,
+		fakeStep{text: callXML("find", "glob", "*.go")},
+		fakeStep{text: "found the TODO"},
+	)
 
 	oldStdin, oldStdout := os.Stdin, os.Stdout
 	defer func() { os.Stdin, os.Stdout = oldStdin, oldStdout }()
@@ -75,13 +72,15 @@ func TestCLIStdinPrompt(t *testing.T) {
 		wStdin.Close()
 	}()
 
-	code := run([]string{"-root", root, "-model", "m", "-base-url", srv.URL})
+	code := run([]string{"-root", root, "-model", "m.gguf", "-lib", "/tmp/fake-lib"})
 	os.Stdout = oldStdout
 	if code != 0 {
 		t.Fatalf("exit code = %d", code)
 	}
+	if gen.n != 2 {
+		t.Fatalf("generator used %d steps", gen.n)
+	}
 
-	// transcript must exist under .quoll and contain the full loop
 	matches, _ := filepath.Glob(filepath.Join(root, ".quoll", "*.jsonl"))
 	if len(matches) != 1 {
 		t.Fatalf("transcript files = %v", matches)
@@ -90,14 +89,9 @@ func TestCLIStdinPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	roles := []string{}
-	for _, m := range msgs {
-		roles = append(roles, m.Role)
-	}
-	// system, user, assistant(find), tool, assistant(final)
 	want := []string{"system", "user", "assistant", "tool", "assistant"}
-	if strings.Join(roles, ",") != strings.Join(want, ",") {
-		t.Fatalf("roles = %v, want %v", roles, want)
+	if strings.Join(roles(msgs), ",") != strings.Join(want, ",") {
+		t.Fatalf("roles = %v, want %v", roles(msgs), want)
 	}
 	if !strings.Contains(msgs[3].Content, "a.go") {
 		t.Fatalf("find result missing from transcript: %q", msgs[3].Content)
@@ -107,29 +101,25 @@ func TestCLIStdinPrompt(t *testing.T) {
 func TestCLISessionResumeAndReplay(t *testing.T) {
 	root := t.TempDir()
 	session := filepath.Join(root, "sess.jsonl")
-
-	responses := []string{assistantJSON("first answer"), assistantJSON("second answer")}
-	srv := newFakeOpenAI(t, responses)
-	defer srv.Close()
+	installFakeEngine(t, fakeStep{text: "first answer"}, fakeStep{text: "second answer"})
 
 	oldStdout := os.Stdout
 	devNull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	os.Stdout = devNull
-	code := run([]string{"-root", root, "-model", "m", "-base-url", srv.URL,
+	code := run([]string{"-root", root, "-model", "m.gguf", "-lib", "/tmp/fake-lib",
 		"-session", session, "first prompt"})
 	if code != 0 {
 		os.Stdout = oldStdout
 		t.Fatalf("first run exit = %d", code)
 	}
-	code = run([]string{"-root", root, "-model", "m", "-base-url", srv.URL,
+	code = run([]string{"-root", root, "-model", "m.gguf", "-lib", "/tmp/fake-lib",
 		"-session", session, "second prompt"})
+	os.Stdout = oldStdout
 	if code != 0 {
-		os.Stdout = oldStdout
 		t.Fatalf("second run exit = %d", code)
 	}
-	os.Stdout = oldStdout
 
-	// replay mode: no prompt, no API hit -> prints last assistant message
+	// replay mode: no prompt, no model load -> prints last assistant message
 	r, w, _ := os.Pipe()
 	oldStdin, oldStdout := os.Stdin, os.Stdout
 	os.Stdin, os.Stdout = r, w
@@ -143,22 +133,35 @@ func TestCLISessionResumeAndReplay(t *testing.T) {
 	if strings.TrimSpace(string(out)) != "second answer" {
 		t.Fatalf("replay printed %q", out)
 	}
+
+	// Resume must append prior context: the second run saw the first turn.
+	loaded, err := loadTranscript(session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// system,user,assistant (first run) + user,assistant (resumed run)
+	if len(loaded) != 5 {
+		t.Fatalf("transcript lines = %d: %+v", len(loaded), loaded)
+	}
+	wantRoles := "system,user,assistant,user,assistant"
+	if got := strings.Join(roles(loaded), ","); got != wantRoles {
+		t.Fatalf("roles = %s, want %s", got, wantRoles)
+	}
 }
 
 func TestCLIUnknownToolContinues(t *testing.T) {
 	root := t.TempDir()
-	srv := newFakeOpenAI(t, []string{
-		assistantJSON("", call("c1", "exec", map[string]string{"cmd": "ls"})),
-		assistantJSON("recovered"),
-	})
-	defer srv.Close()
+	installFakeEngine(t,
+		fakeStep{text: callXML("exec", "cmd", "ls")},
+		fakeStep{text: "recovered"},
+	)
 
 	oldStdout := os.Stdout
 	devNull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	os.Stdout = devNull
 	defer func() { os.Stdout = oldStdout }()
 
-	code := run([]string{"-root", root, "-model", "m", "-base-url", srv.URL, "-api-key", "k", "go"})
+	code := run([]string{"-root", root, "-model", "m.gguf", "-lib", "/tmp/fake-lib", "go"})
 	if code != 0 {
 		t.Fatalf("exit = %d", code)
 	}
@@ -176,8 +179,41 @@ func TestCLIUnknownToolContinues(t *testing.T) {
 			toolRes = m.Content
 		}
 	}
-	if !strings.Contains(toolRes, "unknown tool exec") {
+	if !strings.Contains(toolRes, "unknown function") {
 		t.Fatalf("tool result = %q", toolRes)
+	}
+}
+
+func TestCLIReplayNeedsNoModel(t *testing.T) {
+	root := t.TempDir()
+	session := filepath.Join(root, "sess.jsonl")
+	installFakeEngine(t, fakeStep{text: "an answer"})
+	oldStdout := os.Stdout
+	devNull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	os.Stdout = devNull
+	code := run([]string{"-root", root, "-model", "m.gguf", "-lib", "/tmp/fake-lib",
+		"-session", session, "make an answer"})
+	os.Stdout = oldStdout
+	if code != 0 {
+		t.Fatalf("first run exit = %d", code)
+	}
+
+	// Replay with no -model/-lib at all: must succeed without loading a model.
+	r, w, _ := os.Pipe()
+	oldStdin, oldStdout := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = r, w
+	defer func() { os.Stdin, os.Stdout = oldStdin, oldStdout }()
+	t.Setenv("QUOLL_MODEL", "")
+	t.Setenv("YZMA_LIB", "")
+	t.Setenv("QUOLL_LIB", "")
+	code = run([]string{"-root", root, "-session", session})
+	w.Close()
+	out, _ := readAll(r)
+	if code != 0 {
+		t.Fatalf("replay exit = %d", code)
+	}
+	if strings.TrimSpace(string(out)) != "an answer" {
+		t.Fatalf("replay printed %q", out)
 	}
 }
 

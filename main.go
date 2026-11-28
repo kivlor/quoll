@@ -5,22 +5,29 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
-var version = "0.1.0"
+var version = "0.2.0"
 
-const defaultSystem = `You are quoll, a small coding agent working inside one directory (your root).
-You find, read, and write files to complete the user's task.
-Rules:
-- Prefer find to locate files, read before editing anything, and write with the complete new file content.
-- Paths are relative to the root. You cannot leave the root.
-- Make changes minimal and consistent with existing file style.
-- When you are done, reply with a short summary of what you did.`
+// modelEngine is the engine contract the CLI needs: one turn of generation
+// plus a Close to release native resources. Both the real embedded engine and
+// the test fake implement it.
+type modelEngine interface {
+	generator
+	Close()
+}
+
+// newEngineFn is a seam for CLI tests: they replace it with a fake generator
+// so no native libraries or GGUF are needed. Production uses newEngine.
+var newEngineFn = func(lib, model string, cfg engineConfig) (modelEngine, error) {
+	return newEngine(lib, model, cfg)
+}
 
 func main() {
 	os.Exit(run(os.Args[1:]))
@@ -28,18 +35,24 @@ func main() {
 
 func run(argv []string) int {
 	fs := flag.NewFlagSet("quoll", flag.ContinueOnError)
+	bundledLib, bundledModel := bundledAssets()
 	var (
-		root     = fs.String("root", ".", "jail root for all file tools")
-		model    = fs.String("model", envOr("QUOLL_MODEL"), "model name sent to the API (env QUOLL_MODEL)")
-		baseURL  = fs.String("base-url", envOr("QUOLL_BASE_URL", "https://api.openai.com/v1"), "API base URL (env QUOLL_BASE_URL)")
-		apiKey   = fs.String("api-key", envOr("QUOLL_API_KEY", "OPENAI_API_KEY"), "bearer token (env QUOLL_API_KEY, OPENAI_API_KEY)")
-		maxSteps = fs.Int("max-steps", 40, "max model turns per run")
-		maxTool  = fs.Int("max-tool", 20000, "max bytes of any single tool result")
-		session  = fs.String("session", "", "resume a saved session (JSONL path)")
-		system   = fs.String("system", defaultSystem, "system prompt")
-		showVer  = fs.Bool("version", false, "print version")
+		root      = fs.String("root", ".", "jail root for all file tools")
+		libDir    = fs.String("lib", assetDefault(bundledLib, "QUOLL_LIB", "YZMA_LIB"), "llama.cpp shared-library dir (env QUOLL_LIB, YZMA_LIB)")
+		modelPath = fs.String("model", assetDefault(bundledModel, "QUOLL_MODEL"), "local GGUF checkpoint path (env QUOLL_MODEL)")
+		maxSteps  = fs.Int("max-steps", 40, "max model turns per run")
+		maxTool   = fs.Int("max-tool", 20000, "max bytes of any single tool result")
+		maxTokens = fs.Int("max-tokens", engineMaxTokens, "max generated tokens per turn")
+		session   = fs.String("session", "", "resume a saved session (JSONL path)")
+		thinking  = fs.Bool("thinking", true, "enable the model's thinking block")
+		gpu       = fs.Bool("gpu", false, "offload model layers to the GPU (unsupported profile)")
+		seed      = fs.Uint("seed", 1, "sampling seed")
+		showVer   = fs.Bool("version", false, "print version")
 	)
 	if err := fs.Parse(argv); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
 		return 2
 	}
 	if *showVer {
@@ -48,16 +61,17 @@ func run(argv []string) int {
 	}
 	prompt := strings.TrimSpace(strings.Join(fs.Args(), " "))
 
-	// Replay mode needs no model or API: just print the last answer.
+	// Replay mode needs no model at all: just print the last answer.
 	if *session != "" && prompt == "" {
-		if msgList, err := loadTranscript(*session); err != nil {
+		msgList, err := loadTranscript(*session)
+		if err != nil {
 			return fatal("%v", err)
-		} else if last := lastAssistant(msgList); last != nil {
+		}
+		if last := lastAssistant(msgList); last != nil {
 			fmt.Println(last.Content)
 			return 0
-		} else {
-			return fatal("session %s has no assistant message", *session)
 		}
+		return fatal("session %s has no assistant message", *session)
 	}
 
 	absRoot, err := filepath.Abs(*root)
@@ -67,13 +81,13 @@ func run(argv []string) int {
 	if info, err := os.Stat(absRoot); err != nil || !info.IsDir() {
 		return fatal("root %s is not a directory", *root)
 	}
-	if *model == "" {
-		return fatal("no model given: use -model or QUOLL_MODEL")
-	}
-	if *maxSteps < 1 || *maxTool < 1 {
-		return fatal("max-steps and max-tool must be >= 1")
+	if *maxSteps < 1 || *maxTool < 1 || *maxTokens < 1 {
+		return fatal("max-steps, max-tool and max-tokens must be >= 1")
 	}
 
+	if err := validateEngineAssets(*libDir, *modelPath); err != nil {
+		return fatal("%v", err)
+	}
 	var msgs []message
 	var trans *transcript
 	if *session != "" {
@@ -92,33 +106,43 @@ func run(argv []string) int {
 				return fatal("no prompt given (argument or stdin required)")
 			}
 		}
-		msgs = []message{{Role: "system", Content: *system}}
-		if trans, err = newTranscript(sessionPath(absRoot)); err == nil {
-			err = trans.append(msgs[0])
-		}
+		trans, err = newWorkspaceTranscript(absRoot, sessionPath(absRoot))
 	}
 	if err != nil {
 		return fatal("transcript: %v", err)
+	}
+	defer trans.close()
+	if len(msgs) == 0 {
+		msgs = []message{{Role: "system", Content: defaultPersona}}
+		if err := trans.append(msgs[0]); err != nil {
+			return fatal("transcript: %v", err)
+		}
 	}
 	msgs = append(msgs, message{Role: "user", Content: prompt})
 	if err := trans.append(msgs[len(msgs)-1]); err != nil {
 		return fatal("transcript: %v", err)
 	}
 
+	eng, err := newEngineFn(*libDir, *modelPath, engineConfig{
+		Thinking: *thinking, MaxTokens: *maxTokens, Seed: uint32(*seed),
+		GPU: *gpu, Tools: toolSchemas,
+	})
+	if err != nil {
+		return fatal("%v", err)
+	}
+	defer eng.Close()
+
 	l := &loop{
-		BaseURL:  *baseURL,
-		APIKey:   *apiKey,
-		Model:    *model,
 		Root:     absRoot,
 		Tools:    toolSchemas,
+		Gen:      eng,
 		MaxSteps: *maxSteps,
 		MaxTool:  *maxTool,
-		Backoff:  []time.Duration{time.Second, 2 * time.Second, 4 * time.Second},
-		Client:   &http.Client{Timeout: 5 * time.Minute},
 	}
-	l.OnAppend = func(m message) { _ = trans.append(m) }
-	final, err := l.Run(context.Background(), msgs)
-	_ = trans.close()
+	l.OnAppend = trans.append
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	final, err := l.Run(ctx, msgs)
 	if err != nil {
 		return fatal("%v", err)
 	}
@@ -133,20 +157,40 @@ func sessionPath(root string) string {
 
 func lastAssistant(msgs []message) *message {
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role == "assistant" {
+		if msgs[i].Role == "assistant" && len(msgs[i].ToolCalls) == 0 && msgs[i].Content != "" &&
+			(i+1 == len(msgs) || msgs[i+1].Role != "tool") {
 			return &msgs[i]
 		}
 	}
 	return nil
 }
 
-func envOr(keys ...string) string {
+// Bundle paths are executable-relative, never workspace-relative.
+func bundledAssets() (lib, model string) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	dir := filepath.Dir(exe)
+	lib, model = filepath.Join(dir, "lib"), filepath.Join(dir, "model.gguf")
+	_, libErr := os.Stat(lib)
+	_, modelErr := os.Stat(model)
+	if os.IsNotExist(libErr) && os.IsNotExist(modelErr) {
+		return "", ""
+	}
+	return lib, model
+}
+
+func assetDefault(fallback string, keys ...string) string {
 	for _, k := range keys {
 		if v := os.Getenv(k); v != "" {
 			return v
 		}
 	}
-	return ""
+	return fallback
 }
 
 func fatal(format string, args ...any) int {

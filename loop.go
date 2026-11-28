@@ -1,17 +1,15 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
+	"strconv"
 	"strings"
-	"time"
 )
 
-// toolCall mirrors the API's tool_calls entry.
+// toolCall mirrors one entry of an assistant turn's tool_calls. It is the
+// transcript's representation of a call, independent of any model wire format.
 type toolCall struct {
 	ID       string `json:"id"`
 	Type     string `json:"type,omitempty"`
@@ -21,132 +19,112 @@ type toolCall struct {
 	} `json:"function"`
 }
 
-// message is one entry of the chat messages array, and of a transcript record.
+// message is one turn of the session record (and of a transcript line).
+// Reasoning is the model's thinking-block text, kept so re-rendering and
+// resume are byte-identical; it is optional and absent in older HTTP sessions.
 type message struct {
 	Role       string     `json:"role"`
 	Content    string     `json:"content"`
+	Reasoning  string     `json:"reasoning,omitempty"`
 	ToolCalls  []toolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	Name       string     `json:"name,omitempty"`
 }
 
-type chatRequest struct {
-	Model      string    `json:"model"`
-	Messages   []message `json:"messages"`
-	Tools      []toolDef `json:"tools,omitempty"`
-	ToolChoice string    `json:"tool_choice,omitempty"`
+// generator produces one assistant turn from the conversation so far. The
+// embedded engine implements it; tests substitute a fake. No model-format
+// details leak into the loop.
+type generator interface {
+	Generate(ctx context.Context, msgs []message) (reasoning, text string, err error)
 }
 
-type chatResponse struct {
-	Choices []struct {
-		Message message `json:"message"`
-	} `json:"choices"`
-}
-
-// loop runs the agent loop (PRD §2): model -> tool calls -> tool results ->
-// model -> ... until the model replies without tool calls.
+// loop runs the embedded agent loop: generate -> parse/validate tool calls ->
+// dispatch -> tool results -> generate ... until the model replies in prose
+// without calls, or a budget is exhausted (PRD-embedded §3).
 type loop struct {
-	BaseURL  string
-	APIKey   string
-	Model    string
 	Root     string
 	Tools    []toolDef
+	Gen      generator
 	MaxSteps int
 	MaxTool  int
-	Backoff  []time.Duration // sleep before each retry
-	Client   *http.Client
-	OnAppend func(message) // transcript hook, called after every turn
+	OnAppend func(message) error // persist each turn before proceeding
 }
 
 // Run drives msgs through the loop and returns the final assistant message.
 func (l *loop) Run(ctx context.Context, msgs []message) (message, error) {
+	specs, err := toolSpecs(l.Tools)
+	if err != nil {
+		return message{}, err
+	}
+	record := func(m message) error {
+		if l.OnAppend != nil {
+			if err := l.OnAppend(m); err != nil {
+				return fmt.Errorf("transcript: %w", err)
+			}
+		}
+		msgs = append(msgs, m)
+		return nil
+	}
 	for step := 1; step <= l.MaxSteps; step++ {
-		resp, err := l.chat(ctx, msgs)
-		if err != nil {
+		if err := ctx.Err(); err != nil {
 			return message{}, err
 		}
-		if len(resp.Choices) == 0 {
-			return message{}, fmt.Errorf("API returned no choices")
+		reasoning, text, err := l.Gen.Generate(ctx, msgs)
+		if err != nil {
+			return message{}, fmt.Errorf("step %d: %w", step, err)
 		}
-		assistant := resp.Choices[0].Message
-		assistant.Role = "assistant"
-		msgs = l.append(msgs, assistant)
-		if len(assistant.ToolCalls) == 0 {
-			return assistant, nil // final answer
+		calls, prose, parseErr := parseTurn(strings.TrimSpace(text), specs)
+		assistant := message{Role: "assistant", Content: prose, Reasoning: strings.TrimSpace(reasoning)}
+		if parseErr != nil {
+			assistant.Content = text
+			if err := record(assistant); err != nil {
+				return message{}, err
+			}
+			if err := record(message{Role: "tool", Name: "parse", ToolCallID: fmt.Sprintf("parse_%d", len(msgs)),
+				Content: errJSON("tool call rejected: " + parseErr.Error())}); err != nil {
+				return message{}, err
+			}
+			continue
 		}
-		for _, tc := range assistant.ToolCalls {
-			msgs = l.append(msgs, message{
-				Role:       "tool",
-				Content:    runTool(l.Root, tc.Function.Name, tc.Function.Arguments, l.MaxTool),
-				ToolCallID: tc.ID,
-				Name:       tc.Function.Name,
-			})
+		if len(calls) == 0 {
+			if prose == "" {
+				return message{}, fmt.Errorf("step %d produced an empty response", step)
+			}
+			return assistant, record(assistant)
+		}
+		tcs := make([]toolCall, len(calls))
+		for i, c := range calls {
+			args := make(map[string]any, len(c.Args))
+			for key, value := range c.Args {
+				if specs[c.Name].Params[key] == "integer" {
+					args[key], _ = strconv.Atoi(value) // validated by parseTurn
+				} else {
+					args[key] = value
+				}
+			}
+			raw, err := json.Marshal(args)
+			if err != nil {
+				return message{}, fmt.Errorf("encode tool arguments: %w", err)
+			}
+			tcs[i] = toolCall{ID: fmt.Sprintf("call_%d_%d", len(msgs), i), Type: "function"}
+			tcs[i].Function.Name = c.Name
+			tcs[i].Function.Arguments = string(raw)
+		}
+		assistant.ToolCalls = tcs
+		if err := record(assistant); err != nil {
+			return message{}, err
+		}
+		for _, tc := range tcs {
+			if err := ctx.Err(); err != nil {
+				return message{}, err
+			}
+			if err := record(message{
+				Role: "tool", Name: tc.Function.Name, ToolCallID: tc.ID,
+				Content: runTool(l.Root, tc.Function.Name, tc.Function.Arguments, l.MaxTool),
+			}); err != nil {
+				return message{}, err
+			}
 		}
 	}
 	return message{}, fmt.Errorf("max-steps (%d) exhausted without a final answer", l.MaxSteps)
-}
-
-func (l *loop) append(msgs []message, m message) []message {
-	msgs = append(msgs, m)
-	if l.OnAppend != nil {
-		l.OnAppend(m)
-	}
-	return msgs
-}
-
-// chat posts one request, retrying len(Backoff) times on network or non-2xx
-// errors, then failing with the last error (including the response body).
-func (l *loop) chat(ctx context.Context, msgs []message) (chatResponse, error) {
-	body, err := json.Marshal(chatRequest{
-		Model: l.Model, Messages: msgs, Tools: l.Tools, ToolChoice: "auto",
-	})
-	if err != nil {
-		return chatResponse{}, err
-	}
-	var lastErr error
-	for attempt := 0; ; attempt++ {
-		resp, err := l.post(ctx, body)
-		if err == nil {
-			return resp, nil
-		}
-		lastErr = err
-		if attempt >= len(l.Backoff) {
-			return chatResponse{}, lastErr
-		}
-		select {
-		case <-time.After(l.Backoff[attempt]):
-		case <-ctx.Done():
-			return chatResponse{}, ctx.Err()
-		}
-	}
-}
-
-func (l *loop) post(ctx context.Context, body []byte) (chatResponse, error) {
-	url := strings.TrimSuffix(l.BaseURL, "/") + "/chat/completions"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return chatResponse{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if l.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+l.APIKey)
-	}
-	resp, err := l.Client.Do(req)
-	if err != nil {
-		return chatResponse{}, err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return chatResponse{}, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return chatResponse{}, fmt.Errorf("API returned %s: %s",
-			resp.Status, strings.TrimSpace(string(data)))
-	}
-	var out chatResponse
-	if err := json.Unmarshal(data, &out); err != nil {
-		return chatResponse{}, fmt.Errorf("invalid JSON from API: %v", err)
-	}
-	return out, nil
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -23,7 +24,7 @@ var toolSchemas = []toolDef{
 		Description: "Find files under the root by glob pattern or by content substring. Returns root-relative paths.",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"glob":{"type":"string","description":"shell-style pattern matched against root-relative paths, e.g. **/*.go; empty = all files"},"grep":{"type":"string","description":"case-insensitive substring to search file contents; mutually exclusive with glob"},"limit":{"type":"integer","description":"max paths returned (default 50, hard cap 200)"}},"required":[]}`)}},
 	{Type: "function", Function: toolDefFn{Name: "read",
-		Description: "Read lines from a file with line numbers (\"   12: text\"). Paths are root-relative.",
+		Description: "Read raw text from a file, preserving whitespace and newlines. Paths are root-relative.",
 		Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"root-relative file path"},"offset":{"type":"integer","description":"1-based first line to return (default 1)"},"limit":{"type":"integer","description":"number of lines to return (default 2000)"}},"required":["path"]}`)}},
 	{Type: "function", Function: toolDefFn{Name: "write",
 		Description: "Overwrite a whole file with new content, creating parent dirs as needed. Paths are root-relative.",
@@ -60,7 +61,7 @@ func runTool(root, name, rawArgs string, maxTool int) string {
 	if err != nil {
 		return errJSON(err.Error())
 	}
-	return truncate(out, maxTool)
+	return truncate(strings.ToValidUTF8(out, "\uFFFD"), maxTool)
 }
 
 func errJSON(msg string) string {
@@ -76,10 +77,11 @@ func truncate(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}
-	cut := max - 48 // room for "\n... [truncated at NNNNN bytes]"
-	if cut < 0 {
-		cut = 0
+	fallback := "[truncated]"
+	if max < 32 {
+		return fallback[:min(max, len(fallback))]
 	}
+	cut := max - 32
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
