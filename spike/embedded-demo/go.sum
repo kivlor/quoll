@@ -1,4 +1,12 @@
+github.com/ebitengine/purego v0.10.0 h1:QIw4xfpWT6GWTzaW5XEKy3HXoqrJGx1ijYHzTF0/ISU=
+github.com/ebitengine/purego v0.10.0/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
 github.com/goccy/go-llama v0.6.0 h1:SDdFBabAKyoUDIlAHXPVtALFVKPw0r1gn7uiFBgk/AA=
 github.com/goccy/go-llama v0.6.0/go.mod h1:/Fy0z6JaKeUp/E59KyKc8YDmzUk6EBv4RICGJEB0EjA=
 github.com/goccy/llamawasm2go v0.5.0 h1:NCYh0wSY6QOEKLiPwFF+i+XBaIEcQEi+KvI185PFaLg=
 github.com/goccy/llamawasm2go v0.5.0/go.mod h1:2RraXBB/RS2RBlIol/M/rNvIcdtatKWzt8g7q63MPm0=
+github.com/hybridgroup/yzma v1.34.0 h1:04xyYzGP0adEw3wAH9ORpiVTVDyZYPqVpKGhBjZY2Mw=
+github.com/hybridgroup/yzma v1.34.0/go.mod h1:ovV3WQ5v3X53vqo9Izg/28QHEXaVasW9b4Kgkhk05T0=
+github.com/jupiterrider/ffi v0.8.0 h1:IH6lto8OZaRIulQYObtZibII4tq71hXT6Z+KLBcxCcQ=
+github.com/jupiterrider/ffi v0.8.0/go.mod h1:9dauhpOfNqrqk28fxuu0kkdeFtT9Qr4vbfigiuIXN7c=
+golang.org/x/sys v0.42.0 h1:omrd2nAlyT5ESRdCLYdm3+fMfNFE/+Rf4bDIQImRJeo=
+golang.org/x/sys v0.42.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
