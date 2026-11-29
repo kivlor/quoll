@@ -111,7 +111,7 @@ func run(argv []string) int {
 	if err != nil {
 		return fatal("transcript: %v", err)
 	}
-	defer trans.close()
+	defer func() { _ = trans.close() }()
 	if len(msgs) == 0 {
 		msgs = []message{{Role: "system", Content: defaultPersona}}
 		if err := trans.append(msgs[0]); err != nil {

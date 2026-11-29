@@ -68,8 +68,8 @@ func TestCLIStdinPrompt(t *testing.T) {
 	devNull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	os.Stdout = devNull
 	go func() {
-		fmt.Fprint(wStdin, "find the TODO comments")
-		wStdin.Close()
+		_, _ = fmt.Fprint(wStdin, "find the TODO comments")
+		_ = wStdin.Close()
 	}()
 
 	code := run([]string{"-root", root, "-model", "m.gguf", "-lib", "/tmp/fake-lib"})
@@ -125,7 +125,7 @@ func TestCLISessionResumeAndReplay(t *testing.T) {
 	os.Stdin, os.Stdout = r, w
 	defer func() { os.Stdin, os.Stdout = oldStdin, oldStdout }()
 	code = run([]string{"-root", root, "-session", session})
-	w.Close()
+	_ = w.Close()
 	out, _ := readAll(r)
 	if code != 0 {
 		t.Fatalf("replay exit = %d", code)
@@ -207,7 +207,7 @@ func TestCLIReplayNeedsNoModel(t *testing.T) {
 	t.Setenv("YZMA_LIB", "")
 	t.Setenv("QUOLL_LIB", "")
 	code = run([]string{"-root", root, "-session", session})
-	w.Close()
+	_ = w.Close()
 	out, _ := readAll(r)
 	if code != 0 {
 		t.Fatalf("replay exit = %d", code)

@@ -20,7 +20,10 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v6
         with:
-          version: latest
+          # golangci-lint supports Go versions <= the one it was built with;
+          # go1.26 support starts at v2.9.0. Pin explicitly so `latest` can't
+          # resolve to a v1 binary again.
+          version: v2.15.0
           args: --timeout=3m
       - name: govulncheck
         uses: golang/govulncheck-action@v1

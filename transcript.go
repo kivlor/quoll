@@ -40,7 +40,7 @@ func newWorkspaceTranscript(root, path string) (*transcript, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	if err := dir.MkdirAll(".quoll", 0o700); err != nil {
 		return nil, err
 	}

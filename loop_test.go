@@ -251,7 +251,9 @@ func TestTranscriptRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tr.close()
+	if err := tr.close(); err != nil {
+		t.Fatal(err)
+	}
 
 	loaded, err := loadTranscript(path)
 	if err != nil {
@@ -296,7 +298,9 @@ func TestLoopEndToEndViaTranscript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr.close()
+	if err := tr.close(); err != nil {
+		t.Fatal(err)
+	}
 	if final.Content != "all done" {
 		t.Fatalf("final = %q", final.Content)
 	}

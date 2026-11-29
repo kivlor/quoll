@@ -69,7 +69,10 @@ func newEngine(libDir, modelPath string, cfg engineConfig) (*engine, error) {
 		return nil, fmt.Errorf("load llama.cpp libraries from %s: %w", libDir, err)
 	}
 	llama.LogSet(llama.LogSilent())
-	llama.Init()
+	if err := llama.Init(); err != nil {
+		llama.Close()
+		return nil, fmt.Errorf("init llama: %w", err)
+	}
 
 	mp := llama.ModelDefaultParams()
 	mp.NGpuLayers = 0 // CPU by default; the first release guarantees CPU only
@@ -83,7 +86,7 @@ func newEngine(libDir, modelPath string, cfg engineConfig) (*engine, error) {
 	}
 	tmpl := llama.ModelChatTemplate(model, "")
 	if !strings.Contains(tmpl, toolFnHead) || !strings.Contains(tmpl, "<tool_response>") || !strings.Contains(tmpl, chatStart) || !strings.Contains(tmpl, thinkOpen[:len(thinkOpen)-1]) {
-		llama.ModelFree(model)
+		_ = llama.ModelFree(model)
 		llama.Close()
 		return nil, fmt.Errorf("model %s does not advertise the supported Qwen3.5 tool format", modelPath)
 	}
@@ -92,7 +95,7 @@ func newEngine(libDir, modelPath string, cfg engineConfig) (*engine, error) {
 	cp.NCtx = engineNCtx
 	lctx, err := llama.InitFromModel(model, cp)
 	if err != nil {
-		llama.ModelFree(model)
+		_ = llama.ModelFree(model)
 		llama.Close()
 		return nil, fmt.Errorf("init model context: %w", err)
 	}
@@ -107,8 +110,8 @@ func newEngine(libDir, modelPath string, cfg engineConfig) (*engine, error) {
 }
 
 func (e *engine) Close() {
-	llama.Free(e.lctx)
-	llama.ModelFree(e.model)
+	_ = llama.Free(e.lctx)
+	_ = llama.ModelFree(e.model)
 	llama.Close()
 }
 

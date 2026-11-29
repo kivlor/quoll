@@ -39,7 +39,7 @@ func toolFind(root, raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	grep, blocks, more := strings.ToLower(a.Grep), []string{}, 0
 	for _, rel := range listFiles(dir.FS()) {
 		if re != nil && !matchGlob(re, reAlt, a.Glob, rel) {
@@ -135,7 +135,7 @@ func grepFile(root *os.Root, p, needle string) ([]string, bool) {
 	if err != nil {
 		return nil, false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	head := make([]byte, 8192)
 	n, _ := io.ReadFull(f, head)
 	if n > 0 && bytes.IndexByte(head[:n], 0) >= 0 {

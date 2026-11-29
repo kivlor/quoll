@@ -40,7 +40,7 @@ func toolRead(root, raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	if info, err := dir.Stat(a.Path); err != nil {
 		return "", fmt.Errorf("read: %w", err)
 	} else if !info.Mode().IsRegular() {
@@ -50,7 +50,7 @@ func toolRead(root, raw string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read: %v", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	offset, limit := max(a.Offset, 1), clamp(a.Limit, 2000, 5000)
 	var b strings.Builder
@@ -108,7 +108,7 @@ func toolWrite(root, raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	path := *a.Path
 	if err := dir.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", fmt.Errorf("write: %w", err)
