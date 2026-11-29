@@ -18,7 +18,7 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v6
+        uses: golangci/golangci-lint-action@v7
         with:
           # golangci-lint supports Go versions <= the one it was built with;
           # go1.26 support starts at v2.9.0. Pin explicitly so `latest` can't
