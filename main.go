@@ -45,7 +45,7 @@ func run(argv []string) int {
 		maxTokens = fs.Int("max-tokens", engineMaxTokens, "max generated tokens per turn")
 		session   = fs.String("session", "", "resume a saved session (JSONL path)")
 		thinking  = fs.Bool("thinking", true, "enable the model's thinking block")
-		gpu       = fs.Bool("gpu", false, "offload model layers to the GPU (unsupported profile)")
+		gpu       = fs.Bool("gpu", false, "offload model layers to the GPU (needs a CUDA llama.cpp build, e.g. make build-cuda)")
 		seed      = fs.Uint("seed", 1, "sampling seed")
 		showVer   = fs.Bool("version", false, "print version")
 	)
@@ -58,6 +58,15 @@ func run(argv []string) int {
 	if *showVer {
 		fmt.Println("quoll " + version)
 		return 0
+	}
+	// Bundled libs are the last resort: env vars and a staged lib dir beside
+	// the executable always win, so an explicit -lib can still override.
+	if *libDir == "" {
+		dir, err := extractEmbeddedLib()
+		if err != nil {
+			return fatal("bundled libs: %v", err)
+		}
+		*libDir = dir
 	}
 	prompt := strings.TrimSpace(strings.Join(fs.Args(), " "))
 
@@ -165,7 +174,8 @@ func lastAssistant(msgs []message) *message {
 	return nil
 }
 
-// Bundle paths are executable-relative, never workspace-relative.
+// Bundle paths are executable-relative, never workspace-relative. Each asset
+// is only reported when it actually exists beside the executable.
 func bundledAssets() (lib, model string) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -176,10 +186,11 @@ func bundledAssets() (lib, model string) {
 	}
 	dir := filepath.Dir(exe)
 	lib, model = filepath.Join(dir, "lib"), filepath.Join(dir, "model.gguf")
-	_, libErr := os.Stat(lib)
-	_, modelErr := os.Stat(model)
-	if os.IsNotExist(libErr) && os.IsNotExist(modelErr) {
-		return "", ""
+	if _, err := os.Stat(lib); err != nil {
+		lib = ""
+	}
+	if _, err := os.Stat(model); err != nil {
+		model = ""
 	}
 	return lib, model
 }
