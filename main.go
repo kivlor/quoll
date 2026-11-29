@@ -45,7 +45,7 @@ func run(argv []string) int {
 		maxTokens = fs.Int("max-tokens", engineMaxTokens, "max generated tokens per turn")
 		session   = fs.String("session", "", "resume a saved session (JSONL path)")
 		thinking  = fs.Bool("thinking", true, "enable the model's thinking block")
-		gpu       = fs.Bool("gpu", false, "offload model layers to the GPU (needs a CUDA llama.cpp build, e.g. make build-cuda)")
+		gpu       = fs.Bool("gpu", false, "offload model layers to the GPU (needs the NVIDIA driver and CUDA 13 runtime; falls back to CPU)")
 		seed      = fs.Uint("seed", 1, "sampling seed")
 		showVer   = fs.Bool("version", false, "print version")
 	)

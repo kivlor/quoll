@@ -1,28 +1,20 @@
 #!/bin/sh
-# Stage llama.cpp shared libraries for go:embed into the quoll binary and
-# write a SHA-256 MANIFEST the runtime checks during extraction.
+# Stage llama.cpp shared libraries (CPU backends + CUDA) for go:embed into
+# the quoll binary and write a SHA-256 MANIFEST the runtime checks during
+# extraction.
 #
-# Usage: stage-libs.sh cpu|cuda SRC_DIR
+# Usage: stage-libs.sh SRC_DIR
 #
-# SRC_DIR must be a yzma v1.34.0 install (llama.cpp v1.1.0), e.g.
-#   yzma install --lib ./lib                 (CPU)
+# SRC_DIR must be a yzma v1.34.0 CUDA install (llama.cpp v1.1.0), e.g.
 #   yzma install --lib ./lib --processor cuda-13
 set -eu
 
-profile=${1:-}
-src=${2:-}
+src=${1:-}
 dst=embedded/lib
 
-case "$profile" in
-cpu | cuda) ;;
-*)
-	echo "usage: $0 cpu|cuda SRC_DIR" >&2
-	exit 2
-	;;
-esac
 if [ ! -d "$src" ]; then
 	echo "missing llama.cpp lib dir: $src" >&2
-	echo "stage one with: yzma install --lib $src [--processor cuda-13]" >&2
+	echo "stage one with: yzma install --lib $src --processor cuda-13" >&2
 	exit 1
 fi
 
@@ -35,17 +27,16 @@ for name in libggml.so libggml.so.1 libggml-base.so libggml-base.so.1 libllama.s
 	cp -L "$src/$name" "$dst/$name"
 done
 
-# Every CPU backend variant: ggml load-all picks the best match for the host.
+# Every CPU backend variant: ggml load-all picks the best match for the host,
+# and CPU remains the fallback when no NVIDIA driver / CUDA runtime exists.
 cp -L "$src"/libggml-cpu-*.so "$dst/"
 
-if [ "$profile" = cuda ]; then
-	# Resolves libcudart.so.13 / libcublas.so.13 from the host system.
-	cp -L "$src/libggml-cuda.so" "$dst/libggml-cuda.so"
-fi
+# Resolves libcudart.so.13 / libcublas.so.13 from the host system.
+cp -L "$src/libggml-cuda.so" "$dst/libggml-cuda.so"
 
 # sha256sum-compatible digest manifest, written only after hashing so the
 # manifest file itself is never a candidate. Extraction skips it.
 cd "$dst"
 manifest=$(find . -type f ! -name .gitkeep ! -name 'MANIFEST*' | sed 's|^\./||' | sort | xargs sha256sum)
 printf '%s\n' "$manifest" >MANIFEST
-echo "staged $(grep -c . MANIFEST) files ($(du -ch . | tail -1 | cut -f1)) into $dst ($profile)"
+echo "staged $(grep -c . MANIFEST) files ($(du -ch . | tail -1 | cut -f1)) into $dst"

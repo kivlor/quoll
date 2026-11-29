@@ -13,20 +13,21 @@ it answers — jailed inside one root directory.
 ## Install
 
 The CLI resolves the llama.cpp lib dir in this order: the `-lib` flag,
-`QUOLL_LIB` / `YZMA_LIB` env vars, `lib/` beside the executable, then — for
-`make build-cpu` / `make build-cuda` binaries — libs embedded in the binary
-itself, extracted to `~/.cache/quoll/lib-<manifest-digest>` and SHA-256-
-verified on first run. The model still comes from `-model` / `QUOLL_MODEL` /
-`model.gguf` beside the executable.
+`QUOLL_LIB` / `YZMA_LIB` env vars, `lib/` beside the executable, then libs
+embedded in the binary itself, extracted to
+`~/.cache/quoll/lib-<manifest-digest>` and SHA-256-verified on first run.
+The model still comes from `-model` / `QUOLL_MODEL` / `model.gguf` beside
+the executable.
 
-For a source build you need Go 1.26+, a llama.cpp v1.1.0 shared-lib dir
-(`yzma install --lib ./lib [--processor cuda-13]`), and a compatible
+For a source build you need Go 1.26+, a llama.cpp v1.1.0 CUDA lib dir
+(`yzma install --lib ./lib --processor cuda-13`), and a compatible
 Qwen3.5-family GGUF locally:
 
-    make build            # CGO_ENABLED=0, external lib dir
-    make build-cpu        # self-contained binary, embedded CPU libs (~30M)
-    make build-cuda       # embedded CUDA libs too (~300M); the host needs
-                          # the CUDA 13 runtime (libcudart.so.13, libcublas)
+    make build            # self-contained binary, embedded CPU+CUDA libs (~300M)
+
+Hosts with the NVIDIA driver and CUDA 13 runtime (`libcudart.so.13`,
+`libcublas`) offload with `-gpu`; everyone else runs CPU-only from the same
+binary.
 
 ## Usage
 

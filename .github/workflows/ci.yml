@@ -46,7 +46,7 @@ jobs:
           go-version: ${{ matrix.go-version }}
       - name: go test (race requires cgo)
         run: CGO_ENABLED=1 go test -race -count=1 ./...
-      - name: build (bundled CPU profile, no cgo)
+      - name: build (no cgo, no embedded libs)
         run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o quoll .
       - name: offline tests (no model required)
         run: CGO_ENABLED=0 go test -count=1 ./...
