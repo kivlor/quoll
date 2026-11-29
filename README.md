@@ -10,10 +10,6 @@ Qwen3.5-family GGUF, generates a turn in-process (yzma/llama.cpp via purego,
 no cgo, no network), executes any tool calls, and feeds the results back until
 it answers — jailed inside one root directory.
 
-There is no HTTP endpoint, API key, model server, subprocess, or remote
-fallback. This is the embedded design in [PRD-embedded.md](PRD-embedded.md);
-the original HTTP-based PRD is kept at [PRD.md](PRD.md) for history.
-
 ## Install
 
 The CLI looks for `lib/` and `model.gguf` beside its executable when no
