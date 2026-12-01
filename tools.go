@@ -53,15 +53,23 @@ func clamp(v, def, max int) int {
 // runTool dispatches one tool call and never returns an error to the caller:
 // a tool error is data — JSON with an "error" key the model can recover from.
 func runTool(root, name, rawArgs string, maxTool int) string {
+	out, _ := runToolResult(root, name, rawArgs, maxTool)
+	return out
+}
+
+// Keep the original error for loop detection; do not infer failure from tool
+// output, which may legitimately contain JSON with an "error" key.
+func runToolResult(root, name, rawArgs string, maxTool int) (string, error) {
 	impl, ok := toolImpls[name]
 	if !ok {
-		return errJSON("unknown tool " + name)
+		err := fmt.Errorf("unknown tool %s", name)
+		return errJSON(err.Error()), err
 	}
 	out, err := impl(root, rawArgs)
 	if err != nil {
-		return errJSON(err.Error())
+		return errJSON(err.Error()), err
 	}
-	return truncate(strings.ToValidUTF8(out, "\uFFFD"), maxTool)
+	return truncate(strings.ToValidUTF8(out, "\uFFFD"), maxTool), nil
 }
 
 func errJSON(msg string) string {

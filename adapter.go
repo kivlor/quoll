@@ -32,21 +32,21 @@ const (
 	toolRespClose = "\n</tool_response>"
 )
 
-// qwenToolInstructions is the text-only tool-call instruction block from the
-// Qwen3.5 chat template. It is data sent to the model, not code.
+// qwenToolInstructions follows the Qwen3.5 chat template with a concrete
+// write example, including a final newline. It is data sent to the model.
 const qwenToolInstructions = `
 
 If you choose to call a function ONLY reply in the following format with NO suffix:
 
 <tool_call>
-<function=example_function_name>
-<parameter=example_parameter_1>
-value_1
+<function=write>
+<parameter=path>
+hello.txt
 </parameter>
-<parameter=example_parameter_2>
-This is the value for the second parameter
-that can span
-multiple lines
+<parameter=content>
+Hello, world!
+This file has two lines.
+
 </parameter>
 </function>
 </tool_call>
@@ -127,13 +127,35 @@ func parseToolCalls(text string, tools []toolDef) ([]parsedCall, error) {
 	return calls, err
 }
 
+// callError has a stable category so changing a misspelled name does not evade
+// the loop's consecutive-error limit.
+type callError struct {
+	kind string
+	text string
+}
+
+func (e *callError) Error() string { return e.text }
+
+func rejectCall(kind, format string, args ...any) error {
+	return &callError{kind: kind, text: fmt.Sprintf(format, args...)}
+}
+
+func validNames[V any](m map[string]V) string {
+	names := make([]string, 0, len(m))
+	for name := range m {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
 func parseTurn(text string, specs map[string]toolSpec) ([]parsedCall, string, error) {
 	var calls []parsedCall
 	var prose strings.Builder
 	for {
 		before, rest, found := strings.Cut(text, toolCallOpen)
 		if strings.Contains(before, "<tool_call>") || strings.Contains(before, toolFnHead) || strings.Contains(before, toolCallTail) {
-			return nil, "", fmt.Errorf("truncated tool call")
+			return nil, "", rejectCall("malformed call", "truncated tool call")
 		}
 		prose.WriteString(before)
 		if !found {
@@ -141,15 +163,15 @@ func parseTurn(text string, specs map[string]toolSpec) ([]parsedCall, string, er
 		}
 		block, tail, closed := strings.Cut(rest, toolCallClose)
 		if !closed {
-			return nil, "", fmt.Errorf("expected one complete tool call")
+			return nil, "", rejectCall("malformed call", "expected one complete tool call")
 		}
 		name, params, hasHeader := strings.Cut(block, ">\n")
 		if !hasHeader {
-			return nil, "", fmt.Errorf("missing function header")
+			return nil, "", rejectCall("malformed call", "missing function header")
 		}
 		spec, known := specs[name]
 		if !known {
-			return nil, "", fmt.Errorf("unknown function %q", name)
+			return nil, "", rejectCall("unknown function", "unknown function %q; valid functions: %s", name, validNames(specs))
 		}
 		args, err := parseCallParams(name, params, spec)
 		if err != nil {
@@ -170,25 +192,25 @@ func parseCallParams(name, rest string, spec toolSpec) (map[string]string, error
 		key, value, header := strings.Cut(next, ">\n")
 		value, tail, end := strings.Cut(value, paramClose)
 		if !ok || !header || !end {
-			return nil, fmt.Errorf("malformed parameter for %s", name)
+			return nil, rejectCall("malformed parameter", "malformed parameter for %s; valid parameters: %s", name, validNames(spec.Params))
 		}
 		typ, known := spec.Params[key]
 		if !known {
-			return nil, fmt.Errorf("unknown parameter %q for %s", key, name)
+			return nil, rejectCall("unknown parameter", "unknown parameter %q for %s; valid parameters: %s", key, name, validNames(spec.Params))
 		}
 		if typ == "integer" {
 			if n, err := strconv.Atoi(value); err != nil || n < 0 {
-				return nil, fmt.Errorf("parameter %q for %s is not a non-negative integer", key, name)
+				return nil, rejectCall("invalid parameter value", "parameter %q for %s is not a non-negative integer", key, name)
 			}
 		}
 		if _, dup := args[key]; dup {
-			return nil, fmt.Errorf("repeated parameter %q for %s", key, name)
+			return nil, rejectCall("repeated parameter", "repeated parameter %q for %s; valid parameters: %s", key, name, validNames(spec.Params))
 		}
 		args[key], rest = value, tail
 	}
 	for _, key := range spec.Required {
 		if _, ok := args[key]; !ok {
-			return nil, fmt.Errorf("missing parameter %q for %s", key, name)
+			return nil, rejectCall("missing parameter", "missing parameter %q for %s; valid parameters: %s; required parameters: %s", key, name, validNames(spec.Params), strings.Join(spec.Required, ", "))
 		}
 	}
 	return args, nil
