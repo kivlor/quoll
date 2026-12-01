@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 	"strings"
 )
@@ -50,6 +52,46 @@ type loop struct {
 	OnAppend func(message) error // persist each turn before proceeding
 }
 
+// errorStreak counts consecutive failures by category, not by error text or
+// arguments. A successful tool execution resets it; a new category starts at 1.
+type errorStreak struct {
+	kind  string
+	count int
+}
+
+func (s *errorStreak) observe(err error) error {
+	if err == nil {
+		*s = errorStreak{}
+		return nil
+	}
+	kind := ""
+	var rejected *callError
+	if errors.As(err, &rejected) {
+		kind = rejected.kind
+	} else {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			kind = "file not found"
+		case errors.Is(err, fs.ErrPermission):
+			kind = "permission denied"
+		default:
+			cause := err
+			for errors.Unwrap(cause) != nil {
+				cause = errors.Unwrap(cause)
+			}
+			kind = fmt.Sprintf("tool execution (%T)", cause)
+		}
+	}
+	if kind != s.kind {
+		s.kind, s.count = kind, 0
+	}
+	s.count++
+	if s.count >= 3 {
+		return fmt.Errorf("stopped after 3 consecutive errors of type %s: %w", kind, err)
+	}
+	return nil
+}
+
 // Run drives msgs through the loop and returns the final assistant message.
 func (l *loop) Run(ctx context.Context, msgs []message) (message, error) {
 	specs, err := toolSpecs(l.Tools)
@@ -65,6 +107,7 @@ func (l *loop) Run(ctx context.Context, msgs []message) (message, error) {
 		msgs = append(msgs, m)
 		return nil
 	}
+	var failures errorStreak
 	for step := 1; step <= l.MaxSteps; step++ {
 		if err := ctx.Err(); err != nil {
 			return message{}, err
@@ -82,6 +125,9 @@ func (l *loop) Run(ctx context.Context, msgs []message) (message, error) {
 			}
 			if err := record(message{Role: "tool", Name: "parse", ToolCallID: fmt.Sprintf("parse_%d", len(msgs)),
 				Content: errJSON("tool call rejected: " + parseErr.Error())}); err != nil {
+				return message{}, err
+			}
+			if err := failures.observe(parseErr); err != nil {
 				return message{}, err
 			}
 			continue
@@ -118,10 +164,14 @@ func (l *loop) Run(ctx context.Context, msgs []message) (message, error) {
 			if err := ctx.Err(); err != nil {
 				return message{}, err
 			}
+			out, toolErr := runToolResult(l.Root, tc.Function.Name, tc.Function.Arguments, l.MaxTool)
 			if err := record(message{
 				Role: "tool", Name: tc.Function.Name, ToolCallID: tc.ID,
-				Content: runTool(l.Root, tc.Function.Name, tc.Function.Arguments, l.MaxTool),
+				Content: out,
 			}); err != nil {
+				return message{}, err
+			}
+			if err := failures.observe(toolErr); err != nil {
 				return message{}, err
 			}
 		}

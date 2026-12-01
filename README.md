@@ -45,6 +45,12 @@ trailing arguments or stdin (heredoc-friendly); with neither, quoll exits
 with an error instead of waiting for you to type one at a terminal. The
 model path can also come from `QUOLL_MODEL`.
 
+To prevent retry loops, a run stops after three consecutive tool-call errors
+of the same category, even if the bad names or paths change. A successful tool
+call resets the counter; a different error category starts a new streak.
+The final error is saved to the session before stopping. `-max-steps` remains
+an overall limit, including runs with alternating error categories.
+
 Runs without a model: interactive ones offer the default download, while
 non-interactive ones exit with the exact pre-install command instead of a
 prompt. Set `QUOLL_AUTO_MODEL=1` to let quoll download the default without
