@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var version = "0.7.0"
+var version = "0.7.1"
 
 // modelEngine is the engine contract the CLI needs: one turn of generation
 // plus a Close to release native resources. Both the real embedded engine and
@@ -213,6 +213,8 @@ func run(argv []string) int {
 		return fatal("transcript: %v", err)
 	}
 
+	stopSpinner := startSpinner(os.Stderr, spinnerEnabled())
+	defer stopSpinner()
 	eng, err := newEngineFn(lc, requestConfig{
 		Thinking: *thinking, MaxTokens: *maxTokens, Seed: uint32(*seed),
 		Tools: toolSchemas,
@@ -223,6 +225,7 @@ func run(argv []string) int {
 		Stderr:       os.Stderr,
 	})
 	if err != nil {
+		stopSpinner()
 		return fatal("%v", err)
 	}
 	defer eng.Close()
@@ -238,6 +241,7 @@ func run(argv []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	final, err := l.Run(ctx, msgs)
+	stopSpinner()
 	if err != nil {
 		return fatal("%v", err)
 	}
