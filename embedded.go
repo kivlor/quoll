@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/hybridgroup/yzma/pkg/llama"
 )
@@ -207,27 +208,59 @@ func (e *engine) Generate(ctx context.Context, rc requestConfig, msgs []message)
 			turn++
 		}
 	}
-	out, err := e.sample(ctx, tokens, budget, rc.Seed+uint32(turn))
+	out, tm, err := e.sample(ctx, tokens, budget, rc.Seed+uint32(turn))
 	if err != nil {
 		return "", "", err
 	}
+	reportTiming(tm)
 	return adapter.extract(out)
+}
+
+// genTiming is the per-turn prefill/decode breakdown QUOLL_TIMING=1 prints:
+// prefill rate is the number to check when a warm run feels slow — the daemon
+// removes the load cost, never the re-prefill (the transcript is the only
+// session state, so every turn decodes the full prompt again).
+type genTiming struct {
+	prefillTok int
+	prefill    time.Duration
+	genTok     int
+	gen        time.Duration
+}
+
+func reportTiming(tm genTiming) {
+	if os.Getenv("QUOLL_TIMING") == "" {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "gen: prefill %d tok in %s (%s), decode %d tok in %s (%s)\n",
+		tm.prefillTok, tm.prefill, rate(tm.prefillTok, tm.prefill),
+		tm.genTok, tm.gen, rate(tm.genTok, tm.gen))
+}
+
+func rate(n int, d time.Duration) string {
+	if n <= 0 || d <= 0 {
+		return "?"
+	}
+	return fmt.Sprintf("%.0f tok/s", float64(n)*float64(time.Second)/float64(d))
 }
 
 // sample decodes the prompt in batches, then generates up to budget tokens
 // using the fixed, recorded sampling settings from the spike. It checks ctx
-// each token so an interrupted run exits with an error (PRD-embedded §3).
-func (e *engine) sample(ctx context.Context, prompt []llama.Token, budget int, seed uint32) (string, error) {
+// each token so an interrupted run exits with an error (PRD-embedded §3),
+// and records the prefill/decode split for QUOLL_TIMING=1.
+func (e *engine) sample(ctx context.Context, prompt []llama.Token, budget int, seed uint32) (string, genTiming, error) {
+	var tm genTiming
+	t0 := time.Now()
 	for start := 0; start < len(prompt); {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return "", tm, err
 		}
 		end := min(start+int(llama.NBatch(e.lctx)), len(prompt))
 		if err := decode(e.lctx, prompt[start:end]); err != nil {
-			return "", err
+			return "", tm, err
 		}
 		start = end
 	}
+	tm.prefillTok, tm.prefill = len(prompt), time.Since(t0)
 	s := llama.SamplerChainInit(llama.SamplerChainDefaultParams())
 	defer llama.SamplerFree(s)
 	for _, step := range []llama.Sampler{
@@ -241,13 +274,15 @@ func (e *engine) sample(ctx context.Context, prompt []llama.Token, budget int, s
 	}
 	var out strings.Builder
 	buf := make([]byte, 256)
+	t0 = time.Now()
 	for i := 0; i < budget; i++ {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return "", tm, err
 		}
 		tok := llama.SamplerSample(s, e.lctx, -1)
 		if llama.VocabIsEOG(e.vocab, tok) {
-			return out.String(), nil
+			tm.genTok, tm.gen = i+1, time.Since(t0)
+			return out.String(), tm, nil
 		}
 		n := llama.TokenToPiece(e.vocab, tok, buf, 0, true)
 		if n < 0 {
@@ -255,14 +290,16 @@ func (e *engine) sample(ctx context.Context, prompt []llama.Token, budget int, s
 			n = llama.TokenToPiece(e.vocab, tok, buf, 0, true)
 		}
 		if n < 0 || int(n) > len(buf) {
-			return "", fmt.Errorf("could not decode sampled token")
+			return "", tm, fmt.Errorf("could not decode sampled token")
 		}
 		out.Write(buf[:n])
 		if err := decode(e.lctx, []llama.Token{tok}); err != nil {
-			return "", fmt.Errorf("after %d generated tokens: %w", i+1, err)
+			tm.genTok, tm.gen = i+1, time.Since(t0)
+			return "", tm, fmt.Errorf("after %d generated tokens: %w", i+1, err)
 		}
 	}
-	return "", fmt.Errorf("generation limit reached (%d tokens, no end-of-turn token)", budget)
+	tm.genTok, tm.gen = budget, time.Since(t0)
+	return "", tm, fmt.Errorf("generation limit reached (%d tokens, no end-of-turn token)", budget)
 }
 
 func decode(lctx llama.Context, tokens []llama.Token) error {

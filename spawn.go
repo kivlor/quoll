@@ -133,7 +133,7 @@ func killStaleDaemon(pidPath string) {
 // on a miss take the flock, re-check (two quolls starting simultaneously),
 // clean up any stale socket, spawn detached, and poll for readiness.
 func connectOrSpawn(lc loadConfig, opts daemonOpts) (modelEngine, error) {
-	sock, lockPath, _, pidPath, err := daemonPaths(lc)
+	sock, lockPath, logPath, pidPath, err := daemonPaths(lc)
 	if err != nil {
 		return nil, err
 	}
@@ -143,10 +143,18 @@ func connectOrSpawn(lc loadConfig, opts daemonOpts) (modelEngine, error) {
 	if opts.Stderr == nil {
 		opts.Stderr = os.Stderr
 	}
+	// Generation runs in the daemon: per-turn timings (QUOLL_TIMING=1) land in
+	// its log, so tell the user where to look instead of printing nothing.
+	announce := func(hello rpcFrame) {
+		fmt.Fprintf(opts.Stderr, "engine: %s\n", hello.Engine)
+		if os.Getenv("QUOLL_TIMING") != "" {
+			fmt.Fprintf(opts.Stderr, "gen: per-turn timings are appended to %s\n", logPath)
+		}
+	}
 
 	// Fast path: a warm daemon is already listening.
 	if eng, hello, derr := dialRemote(sock, lc); derr == nil {
-		fmt.Fprintf(opts.Stderr, "engine: %s\n", hello.Engine)
+		announce(hello)
 		return eng, nil
 	} else if isHelloMismatch(derr) {
 		// Version/digest mismatch: retire the stale daemon (it unlinks its
@@ -163,7 +171,7 @@ func connectOrSpawn(lc loadConfig, opts daemonOpts) (modelEngine, error) {
 
 	if eng, hello, derr := dialRemote(sock, lc); derr == nil {
 		// someone else spawned it while we waited on the lock
-		fmt.Fprintf(opts.Stderr, "engine: %s\n", hello.Engine)
+		announce(hello)
 		return eng, nil
 	} else if isHelloMismatch(derr) {
 		return nil, derr // still the old daemon: fall back to in-process
@@ -178,7 +186,7 @@ func connectOrSpawn(lc loadConfig, opts daemonOpts) (modelEngine, error) {
 	for {
 		eng, hello, derr := dialRemote(sock, lc)
 		if derr == nil {
-			fmt.Fprintf(opts.Stderr, "engine: %s\n", hello.Engine)
+			announce(hello)
 			return eng, nil
 		}
 		if isHelloMismatch(derr) || time.Now().After(deadline) {

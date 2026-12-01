@@ -57,7 +57,8 @@ too big for its VRAM — falls back to CPU automatically, and `-gpu=false`
 forces CPU-only. Every run prints its
 engine line to stderr (e.g. `engine: Metal (Apple M4 Pro)`) so a silent
 fallback is visible; set `QUOLL_VERBOSE=1` for llama.cpp's full system
-report.
+report. Set `QUOLL_TIMING=1` for a per-turn prefill/decode token-rate line —
+with the daemon it is appended to `~/.quoll/daemon-<digest>.log`.
 
 ## Warm model daemon
 
