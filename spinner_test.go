@@ -105,7 +105,7 @@ func TestSpinnerDisabledForRedirectedStderr(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	old := os.Stderr
 	os.Stderr = f
 	t.Cleanup(func() { os.Stderr = old })
@@ -117,7 +117,7 @@ func TestSpinnerDisabledForRedirectedStderr(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer devNull.Close()
+	defer func() { _ = devNull.Close() }()
 	os.Stderr = devNull
 	if spinnerEnabled() {
 		t.Fatal("spinner enabled for /dev/null")
