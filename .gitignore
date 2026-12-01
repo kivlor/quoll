@@ -3,7 +3,7 @@ dist/
 lib/
 .quoll/
 
-# Staged llama.cpp libs for embedded builds (make build-cpu / build-cuda).
+# Staged llama.cpp libs for embedded builds (make build).
 # Keep only the placeholder so blobs never land in the repo.
 embedded/lib/*
 !embedded/lib/.gitkeep
