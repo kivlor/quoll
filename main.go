@@ -29,6 +29,10 @@ var newEngineFn = func(lib, model string, cfg engineConfig) (modelEngine, error)
 	return newEngine(lib, model, cfg)
 }
 
+// stdinTTY is the seam CLI tests use to simulate an interactive stdin;
+// production defers to stdinIsTTY (model.go).
+var stdinTTY = stdinIsTTY
+
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
@@ -116,8 +120,13 @@ func run(argv []string) int {
 		}
 		trans, err = newTranscript(*session)
 	} else {
-		if prompt == "" { // read stdin (heredoc-friendly)
-			data, rerr := io.ReadAll(os.Stdin)
+		if prompt == "" { // stdin is only read when no prompt argument was given
+			if stdinTTY() {
+				// An interactive stdin would block on EOF forever: quoll never
+				// prompts for a conversation, so the prompt is required up front.
+				return fatal("no prompt given (pass it as an argument or pipe it via stdin)")
+			}
+			data, rerr := io.ReadAll(os.Stdin) // heredoc / pipe
 			if rerr != nil {
 				return fatal("reading stdin: %v", rerr)
 			}

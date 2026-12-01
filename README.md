@@ -38,8 +38,9 @@ outside the supported family.
 
 Flags: `-root`, `-lib`, `-model`, `-max-steps`, `-max-tool`, `-max-tokens`,
 `-session`, `-thinking`, `-seed`, `-gpu`, `-version`. Prompt comes from the
-trailing arguments or stdin (heredoc-friendly). The model path can also come
-from `QUOLL_MODEL`.
+trailing arguments or stdin (heredoc-friendly); with neither, quoll exits
+with an error instead of waiting for you to type one at a terminal. The
+model path can also come from `QUOLL_MODEL`.
 
 Runs without a model: interactive ones offer the default download, while
 non-interactive ones exit with the exact pre-install command instead of a

@@ -98,6 +98,37 @@ func TestCLIStdinPrompt(t *testing.T) {
 	}
 }
 
+func TestCLIInteractiveNoPrompt(t *testing.T) {
+	root := t.TempDir()
+	installFakeEngine(t, fakeStep{text: "should not run"})
+	orig := stdinTTY
+	stdinTTY = func() bool { return true }
+	t.Cleanup(func() { stdinTTY = orig })
+	code := run([]string{"-root", root, "-model", "m.gguf", "-lib", "/tmp/fake-lib"})
+	if code == 0 {
+		t.Fatal("no prompt on an interactive stdin should fail instead of waiting")
+	}
+}
+
+func TestCLIEmptyPipedPrompt(t *testing.T) {
+	root := t.TempDir()
+	installFakeEngine(t, fakeStep{text: "should not run"})
+
+	oldStdin, oldStdout := os.Stdin, os.Stdout
+	defer func() { os.Stdin, os.Stdout = oldStdin, oldStdout }()
+	r, wStdin, _ := os.Pipe()
+	os.Stdin = r
+	_ = wStdin.Close() // a pipe that closes with nothing written
+	devNull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	os.Stdout = devNull
+
+	code := run([]string{"-root", root, "-model", "m.gguf", "-lib", "/tmp/fake-lib"})
+	os.Stdout = oldStdout
+	if code == 0 {
+		t.Fatal("an empty piped stdin should fail")
+	}
+}
+
 func TestCLISessionResumeAndReplay(t *testing.T) {
 	root := t.TempDir()
 	session := filepath.Join(root, "sess.jsonl")
