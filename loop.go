@@ -50,6 +50,7 @@ type loop struct {
 	MaxSteps int
 	MaxTool  int
 	OnAppend func(message) error // persist each turn before proceeding
+	OnStep   func(string)        // report the current activity (spinner label)
 }
 
 // errorStreak counts consecutive failures by category, not by error text or
@@ -92,6 +93,26 @@ func (s *errorStreak) observe(err error) error {
 	return nil
 }
 
+// stepVerbs maps a tool name to the activity the spinner shows while it runs.
+var stepVerbs = map[string]string{
+	"find":  "Searching",
+	"read":  "Reading",
+	"write": "Writing",
+}
+
+func toolStep(name string) string {
+	if v, ok := stepVerbs[name]; ok {
+		return v
+	}
+	return "Running"
+}
+
+func (l *loop) emit(step string) {
+	if l.OnStep != nil {
+		l.OnStep(step)
+	}
+}
+
 // Run drives msgs through the loop and returns the final assistant message.
 func (l *loop) Run(ctx context.Context, msgs []message) (message, error) {
 	specs, err := toolSpecs(l.Tools)
@@ -112,6 +133,7 @@ func (l *loop) Run(ctx context.Context, msgs []message) (message, error) {
 		if err := ctx.Err(); err != nil {
 			return message{}, err
 		}
+		l.emit("Thinking")
 		reasoning, text, err := l.Gen.Generate(ctx, msgs)
 		if err != nil {
 			return message{}, fmt.Errorf("step %d: %w", step, err)
@@ -164,6 +186,7 @@ func (l *loop) Run(ctx context.Context, msgs []message) (message, error) {
 			if err := ctx.Err(); err != nil {
 				return message{}, err
 			}
+			l.emit(toolStep(tc.Function.Name))
 			out, toolErr := runToolResult(l.Root, tc.Function.Name, tc.Function.Arguments, l.MaxTool)
 			if err := record(message{
 				Role: "tool", Name: tc.Function.Name, ToolCallID: tc.ID,
