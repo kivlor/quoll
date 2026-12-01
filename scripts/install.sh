@@ -56,7 +56,11 @@ fi
 tar -xzf "$tmp/$asset" -C "$tmp"
 
 mkdir -p "$bindir"
-install -m 0755 "$tmp/quoll" "$bindir/quoll"
+# Stage beside the target, then swap with an atomic rename: installing
+# straight onto a running binary fails with ETXTBSY on some systems, and a
+# crash mid-write must never leave a truncated quoll on PATH.
+install -m 0755 "$tmp/quoll" "$bindir/quoll.new" &&
+	mv -f "$bindir/quoll.new" "$bindir/quoll"
 
 case :$PATH: in
 *:$bindir:*) ;;
@@ -69,7 +73,3 @@ esac
 
 echo
 echo "quoll installed: $bindir/quoll ($($bindir/quoll -version))"
-echo
-echo "next: just run quoll — first run offers to download Qwen3.5-4B"
-echo "  (Q4_K_M, ~3 GB) to ~/.quoll/models/, or bring your own GGUF:"
-echo "  quoll -model ./model.gguf -root . \"find the TODO comments in *.go files\""
