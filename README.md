@@ -45,6 +45,10 @@ trailing arguments or stdin (heredoc-friendly); with neither, quoll exits
 with an error instead of waiting for you to type one at a terminal. The
 model path can also come from `QUOLL_MODEL`.
 
+A small spinner on terminal stderr shows that quoll is working while the model
+loads and runs. It clears before the answer or an error; redirected stderr and
+`TERM=dumb` stay quiet, and stdout contains only the answer.
+
 To prevent retry loops, a run stops after three consecutive tool-call errors
 of the same category, even if the bad names or paths change. A successful tool
 call resets the counter; a different error category starts a new streak.
