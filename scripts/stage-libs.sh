@@ -27,44 +27,66 @@ if [ -e "$src/libggml.dylib" ]; then
 	ext=.dylib
 fi
 
-# The loader opens libggml / libggml-base / libllama, and libllama links
-# against the libggml SONAMEs, so both names must exist. go:embed cannot
-# carry symlinks, so each name becomes a full content copy.
-for name in libggml libggml-base libllama; do
-	cp -L "$src/$name$ext" "$dst/$name$ext"
-done
-
-# Linux libllama.so links against the versioned libggml SONAMEs, so the .so.1
-# names must exist next to the plain ones.
-if [ "$ext" = .so ]; then
+if [ "$ext" = .dylib ]; then
+	# macOS dylibs resolve their dependencies through @rpath names
+	# (libggml.1.dylib, libggml-base.1.dylib, ...) with @loader_path rpaths,
+	# so every name — plain, .1, and the real versioned files — must exist in
+	# the extraction dir. go:embed cannot carry symlinks, so each name becomes
+	# a full content copy. The dependency check below proves completeness.
+	for f in "$src"/libggml*.dylib "$src"/libllama*.dylib; do
+		case $(basename "$f") in
+		*-impl.dylib | libllama-common*) continue ;; # CLI tooling, never loaded by quoll
+		esac
+		cp -L "$f" "$dst/$(basename "$f")"
+	done
+	if [ -f "$src/default.metallib" ]; then
+		cp -L "$src/default.metallib" "$dst/default.metallib"
+	fi
+else
+	# The loader opens libggml.so / libggml-base.so / libllama.so, and
+	# libllama.so links against the libggml SONAMEs, so both names must exist.
+	# go:embed cannot carry symlinks, so each name becomes a full content copy.
+	for name in libggml libggml-base libllama; do
+		cp -L "$src/$name$ext" "$dst/$name$ext"
+	done
+	# Linux libllama.so links against the versioned libggml SONAMEs, so the
+	# .so.1 names must exist next to the plain ones.
 	for name in libggml.so.1 libggml-base.so.1; do
 		if [ -e "$src/$name" ]; then
 			cp -L "$src/$name" "$dst/$name"
 		fi
 	done
-fi
-
-# Every CPU backend variant: ggml load-all picks the best match for the host,
-# and CPU remains the fallback when no GPU runtime exists.
-for f in "$src"/libggml-cpu*"$ext"; do
-	if [ -f "$f" ]; then
-		cp -L "$f" "$dst/$(basename "$f")"
+	# Every CPU backend variant: ggml load-all picks the best match for the
+	# host, and CPU remains the fallback when no GPU runtime exists.
+	for f in "$src"/libggml-cpu*"$ext"; do
+		if [ -f "$f" ]; then
+			cp -L "$f" "$dst/$(basename "$f")"
+		fi
+	done
+	# Resolves libcudart.so.13 / libcublas.so.13 from the host system.
+	if [ -f "$src/libggml-cuda.so" ]; then
+		cp -L "$src/libggml-cuda.so" "$dst/libggml-cuda.so"
 	fi
-done
-
-# GPU backend, if the install carries one. Linux resolves libcudart.so.13 /
-# libcublas.so.13 from the host system; macOS Metal needs no extra runtime.
-if [ -f "$src/libggml-cuda.so" ]; then
-	cp -L "$src/libggml-cuda.so" "$dst/libggml-cuda.so"
-fi
-if [ -f "$src/libggml-metal.dylib" ]; then
-	cp -L "$src/libggml-metal.dylib" "$dst/libggml-metal.dylib"
 fi
 
-# llama.cpp Metal builds that do not embed the kernel library load a
-# default.metallib from the lib dir instead.
-if [ -f "$src/default.metallib" ]; then
-	cp -L "$src/default.metallib" "$dst/default.metallib"
+# macOS: every @rpath dependency of every staged dylib must itself be staged,
+# because dyld resolves @rpath against the extraction dir (@loader_path).
+# System libraries load by absolute path and never appear as @rpath names.
+if command -v otool >/dev/null 2>&1; then
+	missing=
+	for f in "$dst"/*.dylib; do
+		for dep in $(otool -L "$f" 2>/dev/null | sed -n 's/^[[:space:]]*\(@rpath\/[^ ]*\.dylib\).*/\1/p'); do
+			name=${dep#@rpath/}
+			if [ ! -e "$dst/$name" ]; then
+				echo "missing dependency: $name (needed by $(basename "$f"))" >&2
+				missing=x
+			fi
+		done
+	done
+	if [ -n "$missing" ]; then
+		echo "staged set is incomplete; bailing out" >&2
+		exit 1
+	fi
 fi
 
 # sha256sum-compatible digest manifest, written only after hashing so the
