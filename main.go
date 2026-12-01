@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var version = "0.3.0"
+var version = "0.4.0"
 
 // modelEngine is the engine contract the CLI needs: one turn of generation
 // plus a Close to release native resources. Both the real embedded engine and
@@ -39,7 +39,7 @@ func run(argv []string) int {
 	var (
 		root      = fs.String("root", ".", "jail root for all file tools")
 		libDir    = fs.String("lib", assetDefault(bundledLib, "QUOLL_LIB", "YZMA_LIB"), "llama.cpp shared-library dir (env QUOLL_LIB, YZMA_LIB)")
-		modelPath = fs.String("model", assetDefault(bundledModel, "QUOLL_MODEL"), "local GGUF checkpoint path (env QUOLL_MODEL)")
+		modelPath = fs.String("model", assetDefault(bundledModel, "QUOLL_MODEL"), "GGUF checkpoint (env QUOLL_MODEL; without one, quoll offers to fetch Qwen3.5-4B)")
 		maxSteps  = fs.Int("max-steps", 40, "max model turns per run")
 		maxTool   = fs.Int("max-tool", 20000, "max bytes of any single tool result")
 		maxTokens = fs.Int("max-tokens", engineMaxTokens, "max generated tokens per turn")
@@ -81,6 +81,17 @@ func run(argv []string) int {
 			return 0
 		}
 		return fatal("session %s has no assistant message", *session)
+	}
+
+	// The default model resolves last: a cached copy in ~/.quoll/models/ is
+	// used as-is, and a fresh interactive run offers to download it. Non-
+	// interactive runs fail with the exact pre-install command instead.
+	if *modelPath == "" {
+		path, err := ensureDefaultModel()
+		if err != nil {
+			return fatal("%v", err)
+		}
+		*modelPath = path
 	}
 
 	absRoot, err := filepath.Abs(*root)

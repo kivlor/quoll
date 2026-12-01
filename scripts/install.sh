@@ -70,5 +70,6 @@ esac
 echo
 echo "quoll installed: $bindir/quoll ($($bindir/quoll -version))"
 echo
-echo "next: fetch a Qwen3.5-family GGUF checkpoint, then run e.g."
+echo "next: just run quoll — first run offers to download Qwen3.5-4B"
+echo "  (Q4_K_M, ~3 GB) to ~/.quoll/models/, or bring your own GGUF:"
 echo "  quoll -model ./model.gguf -root . \"find the TODO comments in *.go files\""

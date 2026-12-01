@@ -23,9 +23,13 @@ it and extract to `~/.cache/quoll/lib-<digest>` on first run, SHA-256-verified.
 Prefer a tarball? Grab `quoll-<os>-<arch>.tar.gz` from
 [releases](https://github.com/kivlor/quoll/releases).
 
-You also need a model: download a Qwen3.5-family GGUF checkpoint (e.g.
-BotPsy-0.8B or Qwen3.5-2B-Artemis) and pass it with `-model`. The CLI checks
-the chat template and rejects checkpoints outside the supported family.
+You also need a model, and quoll fetches one for you: on first run it offers
+to download the default checkpoint — Qwen3.5-4B (Q4_K_M, ~3 GB) from
+[ggml-org/Qwen3.5-4B-GGUF](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF)
+— into `~/.quoll/models/`, and every later run uses it automatically. Prefer
+your own Qwen3.5-family GGUF (e.g. BotPsy-0.8B or Qwen3.5-2B-Artemis)? Pass
+it with `-model`. The CLI checks the chat template and rejects checkpoints
+outside the supported family.
 
 ## Usage
 
@@ -36,6 +40,11 @@ Flags: `-root`, `-lib`, `-model`, `-max-steps`, `-max-tool`, `-max-tokens`,
 `-session`, `-thinking`, `-seed`, `-gpu`, `-version`. Prompt comes from the
 trailing arguments or stdin (heredoc-friendly). The model path can also come
 from `QUOLL_MODEL`.
+
+Runs without a model: interactive ones offer the default download, while
+non-interactive ones exit with the exact pre-install command instead of a
+prompt. Set `QUOLL_AUTO_MODEL=1` to let quoll download the default without
+asking, and `QUOLL_MODEL_URL` to point it at a different checkpoint or quant.
 
 GPU offloading: `-gpu` uses CUDA 13 on Linux hosts with an NVIDIA driver
 (`libcudart.so.13`, `libcublas`) and Metal on macOS. Everyone else — or any
@@ -51,7 +60,10 @@ Check the resulting files: normal completion does not verify the model's claims.
 The CLI resolves the llama.cpp lib dir in this order: the `-lib` flag,
 `QUOLL_LIB` / `YZMA_LIB` env vars, `lib/` beside the executable, then libs
 embedded in the binary itself. The model resolves via `-model` / `QUOLL_MODEL`
-/ `model.gguf` beside the executable.
+/ `model.gguf` beside the executable, then the default cached in
+`~/.quoll/models/`, downloaded on demand — interactive runs ask first; the
+download streams to a `.part` file, gets GGUF-magic-checked, and is published
+by an atomic rename, so a partial download is never used.
 
 All Qwen3.5-family wire-format knowledge (ChatML turns, `<think>` reasoning,
 XML tool calls) lives in `adapter.go`. The same adapter and executable run any
