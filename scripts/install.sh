@@ -73,3 +73,13 @@ esac
 
 echo
 echo "quoll installed: $bindir/quoll ($($bindir/quoll -version))"
+
+# Another quoll earlier in PATH silently wins over the fresh install.
+if command -v quoll >/dev/null 2>&1; then
+	found=$(command -v quoll)
+	if [ "$found" != "$bindir/quoll" ]; then
+		echo
+		echo "warning: 'quoll' resolves to $found, which shadows $bindir/quoll"
+		echo "  remove the old copy or reorder PATH so $bindir comes first"
+	fi
+fi
