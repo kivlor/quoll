@@ -88,8 +88,20 @@ func startTestDaemon(t *testing.T, sock, pidPath string, idle time.Duration, gen
 	go func() {
 		errCh <- serveWith(loadConfig{LibDir: "test-lib", ModelPath: "test.gguf"}, sock, pidPath, idle, gen)
 	}()
-	waitForFile(t, sock)
-	return errCh
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-errCh:
+			t.Fatalf("daemon exited before serving: %v", err)
+		default:
+		}
+		if _, err := os.Stat(sock); err == nil {
+			return errCh
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", sock)
+	return nil
 }
 
 func waitForFile(t *testing.T, path string) {
@@ -104,10 +116,23 @@ func waitForFile(t *testing.T, path string) {
 	t.Fatalf("timed out waiting for %s", path)
 }
 
+// shortTmpDir returns a temp dir under /tmp: t.TempDir() on macOS lives
+// under a long /var/folders/... path that pushes a socket path past the
+// 104-byte sun_path limit, and bind then fails with only "invalid argument".
+func shortTmpDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "quoll-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 // testPaths isolates daemon paths in a fake home.
 func testPaths(t *testing.T, lc loadConfig) (sock, lock, log, pid string) {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	t.Setenv("HOME", shortTmpDir(t))
 	s, l, lg, p, err := daemonPaths(lc)
 	if err != nil {
 		t.Fatal(err)
@@ -331,7 +356,7 @@ func TestDaemonIdleTimeout(t *testing.T) {
 }
 
 func TestDaemonSigtermUnlinksAndExits(t *testing.T) {
-	dir := t.TempDir()
+	dir := shortTmpDir(t) // keep the socket path under macOS's 104-byte limit
 	sock, pid := filepath.Join(dir, "d.sock"), filepath.Join(dir, "d.pid")
 
 	exe, err := os.Executable()
