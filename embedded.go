@@ -88,12 +88,13 @@ func newEngine(lc loadConfig) (*engine, error) {
 		llama.Close()
 		return nil, fmt.Errorf("init llama: %w", err)
 	}
-	// One stderr line names the compute backend the run will actually use, so
-	// a silent CPU fallback is visible; QUOLL_VERBOSE=1 adds llama.cpp's full
-	// system report.
+	// The engine line is quiet by default: QUOLL_VERBOSE=1 prints it (plus
+	// llama.cpp's full system report) so the compute backend is checkable
+	// without appearing on every invocation's stderr. A failed GPU load below
+	// still warns unconditionally — a degraded compute path is never silent.
 	summary := engineSummary(lc.GPU)
-	fmt.Fprintf(os.Stderr, "engine: %s\n", summary)
 	if os.Getenv("QUOLL_VERBOSE") != "" {
+		fmt.Fprintf(os.Stderr, "engine: %s\n", summary)
 		if info := llama.PrintSystemInfo(); info != "" {
 			fmt.Fprint(os.Stderr, info)
 		}

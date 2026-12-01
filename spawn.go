@@ -145,9 +145,12 @@ func connectOrSpawn(lc loadConfig, opts daemonOpts) (modelEngine, error) {
 		opts.Stderr = os.Stderr
 	}
 	// Generation runs in the daemon: per-turn timings (QUOLL_TIMING=1) land in
-	// its log, so tell the user where to look instead of printing nothing.
+	// its log, so tell the user where to look instead of printing nothing. The
+	// engine line rides the same gating as the in-process engine's.
 	announce := func(hello rpcFrame) {
-		_, _ = fmt.Fprintf(opts.Stderr, "engine: %s\n", hello.Engine)
+		if os.Getenv("QUOLL_VERBOSE") != "" {
+			_, _ = fmt.Fprintf(opts.Stderr, "engine: %s\n", hello.Engine)
+		}
 		if os.Getenv("QUOLL_TIMING") != "" {
 			_, _ = fmt.Fprintf(opts.Stderr, "gen: per-turn timings are appended to %s\n", logPath)
 		}

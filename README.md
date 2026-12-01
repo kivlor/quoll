@@ -54,11 +54,13 @@ GPU offloading is the default: quoll offloads every model layer to the GPU —
 Metal on macOS, CUDA 13 on Linux hosts with an NVIDIA driver
 (`libcudart.so.13`, `libcublas`). A host without a usable device — or a model
 too big for its VRAM — falls back to CPU automatically, and `-gpu=false`
-forces CPU-only. Every run prints its
-engine line to stderr (e.g. `engine: Metal (Apple M4 Pro)`) so a silent
-fallback is visible; set `QUOLL_VERBOSE=1` for llama.cpp's full system
-report. Set `QUOLL_TIMING=1` for a per-turn prefill/decode token-rate line —
-with the daemon it is appended to `~/.quoll/daemon-<digest>.log`.
+forces CPU-only. The engine line is quiet by default: `QUOLL_VERBOSE=1`
+prints it (e.g. `engine: Metal (Apple M4 Pro)`) together with llama.cpp's
+full system report, so the compute backend is checkable without cluttering
+every run. A failed GPU model load still warns unconditionally — a
+degraded compute path is never silent. Set `QUOLL_TIMING=1` for a per-turn
+prefill/decode token-rate line — with the daemon it is appended to
+`~/.quoll/daemon-<digest>.log`.
 
 ## Warm model daemon
 
