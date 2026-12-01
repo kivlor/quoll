@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/hybridgroup/yzma/pkg/llama"
 )
 
 // TestEngineSmoke exercises the real in-process engine. It is skipped unless
@@ -71,6 +73,35 @@ func TestEngineGenerateBudgetExhaustion(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "generation limit") && !strings.Contains(err.Error(), "context limit") {
 		t.Fatalf("want a budget error, got %v", err)
+	}
+}
+
+// TestEngineSummary exercises the real backend registry: with QUOLL_TEST_LIB
+// set to a llama.cpp lib dir it asserts the summary names a GPU device when
+// the host has one, and always reports CPU for -gpu=false. Skipped without
+// native libs, like the engine smoke tests.
+func TestEngineSummary(t *testing.T) {
+	lib := os.Getenv("QUOLL_TEST_LIB")
+	if lib == "" {
+		t.Skip("set QUOLL_TEST_LIB to run the backend-summary test")
+	}
+	if err := llama.Load(lib); err != nil {
+		t.Fatal(err)
+	}
+	defer llama.Close()
+	if err := llama.Init(); err != nil {
+		t.Fatal(err)
+	}
+	if s := engineSummary(false); s != "CPU (-gpu=false)" {
+		t.Fatalf("gpu=false summary = %q, want CPU (-gpu=false)", s)
+	}
+	s := engineSummary(true)
+	t.Logf("gpu=true summary: %s", s)
+	if llama.SupportsGpuOffload() && strings.HasPrefix(s, "CPU (") {
+		t.Fatalf("host supports GPU offload but summary = %q", s)
+	}
+	if !llama.SupportsGpuOffload() && !strings.HasPrefix(s, "CPU (") {
+		t.Fatalf("host lacks GPU offload but summary = %q", s)
 	}
 }
 

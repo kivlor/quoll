@@ -73,13 +73,35 @@ func newEngine(libDir, modelPath string, cfg engineConfig) (*engine, error) {
 		llama.Close()
 		return nil, fmt.Errorf("init llama: %w", err)
 	}
+	// One stderr line names the compute backend the run will actually use, so
+	// a silent CPU fallback is visible; QUOLL_VERBOSE=1 adds llama.cpp's full
+	// system report.
+	fmt.Fprintf(os.Stderr, "engine: %s\n", engineSummary(cfg.GPU))
+	if os.Getenv("QUOLL_VERBOSE") != "" {
+		if info := llama.PrintSystemInfo(); info != "" {
+			fmt.Fprint(os.Stderr, info)
+		}
+	}
 
 	mp := llama.ModelDefaultParams()
-	mp.NGpuLayers = 0 // CPU by default; the first release guarantees CPU only
-	if cfg.GPU {
-		mp.NGpuLayers = 99
+	mp.NGpuLayers = 99 // GPU offload by default; llama.cpp falls back to CPU
+	if !cfg.GPU {      // -gpu=false: keep every layer on the CPU
+		mp.NGpuLayers = 0
 	}
 	model, err := llama.ModelLoadFromFile(modelPath, mp)
+	if (err != nil || model == 0) && cfg.GPU {
+		// A model too big for VRAM is the common failure, and llama.cpp does
+		// not auto-reduce offloaded layers: retry once on the CPU rather than
+		// hard-failing a run that would otherwise work.
+		gerr := err
+		mp.NGpuLayers = 0
+		model, err = llama.ModelLoadFromFile(modelPath, mp)
+		if err == nil && model != 0 {
+			fmt.Fprint(os.Stderr, "engine: CPU (GPU load failed; continuing without offload)\n")
+		} else if gerr != nil {
+			err = gerr // report the GPU attempt's error, the more telling one
+		}
+	}
 	if err != nil || model == 0 {
 		llama.Close()
 		return nil, fmt.Errorf("load model %s: %v", modelPath, err)
@@ -107,6 +129,31 @@ func newEngine(libDir, modelPath string, cfg engineConfig) (*engine, error) {
 		maxTokens: cfg.MaxTokens,
 		seed:      cfg.Seed,
 	}, nil
+}
+
+// engineSummary names the compute backend a run will generate on, so a
+// silent fallback is visible on stderr: "Metal (Apple M4 Pro)",
+// "CUDA0 (NVIDIA GeForce RTX 3060)", or "CPU (...)" when no GPU device
+// exists. Call it only after llama Load + Init registered the backends.
+func engineSummary(gpuRequested bool) string {
+	if !gpuRequested {
+		return "CPU (-gpu=false)"
+	}
+	if !llama.SupportsGpuOffload() {
+		return "CPU (no usable GPU device)"
+	}
+	dev := llama.GGMLBackendDeviceByType(llama.GGMLBackendDeviceTypeGPU)
+	if dev == 0 {
+		dev = llama.GGMLBackendDeviceByType(llama.GGMLBackendDeviceTypeIGPU)
+	}
+	if dev == 0 {
+		return "CPU (no usable GPU device)"
+	}
+	name, desc := llama.GGMLBackendDeviceName(dev), llama.GGMLBackendDeviceDescription(dev)
+	if desc != "" && desc != name {
+		return name + " (" + desc + ")"
+	}
+	return name
 }
 
 func (e *engine) Close() {

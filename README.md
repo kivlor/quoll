@@ -46,9 +46,14 @@ non-interactive ones exit with the exact pre-install command instead of a
 prompt. Set `QUOLL_AUTO_MODEL=1` to let quoll download the default without
 asking, and `QUOLL_MODEL_URL` to point it at a different checkpoint or quant.
 
-GPU offloading: `-gpu` uses CUDA 13 on Linux hosts with an NVIDIA driver
-(`libcudart.so.13`, `libcublas`) and Metal on macOS. Everyone else — or any
-host without the matching runtime — runs CPU-only from the same binary.
+GPU offloading is the default: quoll offloads every model layer to the GPU —
+Metal on macOS, CUDA 13 on Linux hosts with an NVIDIA driver
+(`libcudart.so.13`, `libcublas`). A host without a usable device — or a model
+too big for its VRAM — falls back to CPU automatically, and `-gpu=false`
+forces CPU-only. Every run prints its
+engine line to stderr (e.g. `engine: Metal (Apple M4 Pro)`) so a silent
+fallback is visible; set `QUOLL_VERBOSE=1` for llama.cpp's full system
+report.
 
 Each run is saved as JSONL under `.quoll/`; resume with `-session <file>`, and
 running with `-session <file>` and no prompt replays the last answer.

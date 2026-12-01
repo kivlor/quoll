@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var version = "0.4.0"
+var version = "0.5.0"
 
 // modelEngine is the engine contract the CLI needs: one turn of generation
 // plus a Close to release native resources. Both the real embedded engine and
@@ -45,7 +45,7 @@ func run(argv []string) int {
 		maxTokens = fs.Int("max-tokens", engineMaxTokens, "max generated tokens per turn")
 		session   = fs.String("session", "", "resume a saved session (JSONL path)")
 		thinking  = fs.Bool("thinking", true, "enable the model's thinking block")
-		gpu       = fs.Bool("gpu", false, "offload model layers to the GPU (CUDA 13 runtime on Linux, Metal on macOS; falls back to CPU)")
+		gpu       = fs.Bool("gpu", true, "offload model layers to the GPU when a device exists (Metal on macOS, CUDA 13 on Linux; falls back to CPU; -gpu=false forces CPU)")
 		seed      = fs.Uint("seed", 1, "sampling seed")
 		showVer   = fs.Bool("version", false, "print version")
 	)
