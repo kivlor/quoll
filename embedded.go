@@ -260,6 +260,12 @@ func (e *engine) sample(ctx context.Context, prompt []llama.Token, budget int, s
 		}
 		start = end
 	}
+	// Metal (and CUDA) compute is asynchronous: llama_decode only enqueues,
+	// and the first logits read pays the real GPU work. Synchronize here so
+	// the prefill/decode split is measured where the compute actually happens.
+	if err := llama.Synchronize(e.lctx); err != nil {
+		return "", tm, fmt.Errorf("synchronize: %w", err)
+	}
 	tm.prefillTok, tm.prefill = len(prompt), time.Since(t0)
 	s := llama.SamplerChainInit(llama.SamplerChainDefaultParams())
 	defer llama.SamplerFree(s)

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var version = "0.6.1"
+var version = "0.6.2"
 
 // modelEngine is the engine contract the CLI needs: one turn of generation
 // plus a Close to release native resources. Both the real embedded engine and
