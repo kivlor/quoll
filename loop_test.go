@@ -132,6 +132,38 @@ func TestLoopToolCallsWriteThenRead(t *testing.T) {
 	}
 }
 
+func TestLoopReportsSteps(t *testing.T) {
+	root := t.TempDir()
+	gen := &fakeGen{steps: []fakeStep{
+		{text: callXML("write", "path", "notes.txt", "content", "hi")},
+		{text: callXML("find", "glob", "*.txt")},
+		{text: "done"},
+	}}
+	var steps []string
+	l := newTestLoop(t, gen, root)
+	l.OnStep = func(step string) { steps = append(steps, step) }
+	if _, err := l.Run(context.Background(), []message{{Role: "user", Content: "go"}}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Thinking", "Writing", "Thinking", "Searching", "Thinking"}
+	if strings.Join(steps, "|") != strings.Join(want, "|") {
+		t.Fatalf("steps = %v, want %v", steps, want)
+	}
+}
+
+func TestLoopStepVerbs(t *testing.T) {
+	for name, want := range map[string]string{
+		"read": "Reading", "write": "Writing", "find": "Searching",
+	} {
+		if got := toolStep(name); got != want {
+			t.Errorf("toolStep(%q) = %q, want %q", name, got, want)
+		}
+	}
+	if got := toolStep("nope"); got != "Running" {
+		t.Errorf("toolStep(unknown) = %q, want Running", got)
+	}
+}
+
 func TestLoopGeneratorError(t *testing.T) {
 	gen := &fakeGen{steps: []fakeStep{{err: errors.New("inference exploded")}}}
 	_, err := newTestLoop(t, gen, t.TempDir()).Run(context.Background(), []message{{Role: "user", Content: "hi"}})

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -14,14 +15,44 @@ func TestSpinnerAnimatesAndClears(t *testing.T) {
 	done, stopped := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(stopped)
-		spin(&out, ticks, done)
+		spin(&out, ticks, done, func() string { return "Working" })
 	}()
 	// Unbuffered ticks drive the animation without sleeps or timing races.
 	ticks <- time.Time{}
 	ticks <- time.Time{}
 	close(done)
 	<-stopped
-	if got, want := out.String(), "\r⠋ Working…\r⠙ Working…\r\x1b[2K"; got != want {
+	if got, want := out.String(), "\r\x1b[2K⠋ Working…\r\x1b[2K⠙ Working…\r\x1b[2K"; got != want {
+		t.Fatalf("spinner = %q, want %q", got, want)
+	}
+}
+
+func TestSpinnerShowsCurrentStep(t *testing.T) {
+	var out bytes.Buffer
+	var mu sync.Mutex
+	label := "Thinking"
+	// The goroutine only reads label after receiving a tick, which happens
+	// after the test sets it, so the mutex also keeps the race detector calm.
+	current := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return label
+	}
+	ticks := make(chan time.Time)
+	done, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		spin(&out, ticks, done, current)
+	}()
+	ticks <- time.Time{}
+	mu.Lock()
+	label = "Reading"
+	mu.Unlock()
+	ticks <- time.Time{}
+	close(done)
+	<-stopped
+	// The shorter second label must not leave residue from the first.
+	if got, want := out.String(), "\r\x1b[2K⠋ Thinking…\r\x1b[2K⠙ Reading…\r\x1b[2K"; got != want {
 		t.Fatalf("spinner = %q, want %q", got, want)
 	}
 }
@@ -30,7 +61,7 @@ func TestSpinnerFastRunIsSilent(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan struct{})
 	close(done)
-	spin(&out, make(chan time.Time), done)
+	spin(&out, make(chan time.Time), done, func() string { return "Working" })
 	if out.Len() != 0 {
 		t.Fatalf("fast run printed %q", out.String())
 	}
@@ -38,20 +69,32 @@ func TestSpinnerFastRunIsSilent(t *testing.T) {
 
 func TestSpinnerStopIsIdempotent(t *testing.T) {
 	var out bytes.Buffer
-	stop := startSpinner(&out, true)
-	stop()
+	sp := startSpinner(&out, true)
+	sp.stop()
 	before := out.String()
-	stop()
+	sp.stop()
 	if out.String() != before {
 		t.Fatal("spinner wrote after stop returned")
 	}
 }
 
+func TestSpinnerStepAfterStopIsInert(t *testing.T) {
+	var out bytes.Buffer
+	sp := startSpinner(&out, true)
+	sp.stop()
+	// stop waits for the goroutine to exit, so a late step has no writer left.
+	sp.step("Reading")
+	if out.Len() != 0 {
+		t.Fatalf("late step printed %q", out.String())
+	}
+}
+
 func TestSpinnerDisabledIsSilent(t *testing.T) {
 	var out bytes.Buffer
-	stop := startSpinner(&out, false)
-	stop()
-	stop()
+	sp := startSpinner(&out, false)
+	sp.step("Thinking")
+	sp.stop()
+	sp.stop()
 	if out.Len() != 0 {
 		t.Fatalf("disabled spinner printed %q", out.String())
 	}
@@ -87,7 +130,7 @@ func TestSpinnerFramesDoNotIncludeNewlines(t *testing.T) {
 	done, stopped := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(stopped)
-		spin(&out, ticks, done)
+		spin(&out, ticks, done, func() string { return "Working" })
 	}()
 	for i := 0; i < 12; i++ {
 		ticks <- time.Time{}

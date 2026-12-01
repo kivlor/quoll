@@ -213,8 +213,9 @@ func run(argv []string) int {
 		return fatal("transcript: %v", err)
 	}
 
-	stopSpinner := startSpinner(os.Stderr, spinnerEnabled())
-	defer stopSpinner()
+	sp := startSpinner(os.Stderr, spinnerEnabled())
+	defer sp.stop()
+	sp.step("Starting") // engine load or daemon spawn, before the loop takes over
 	eng, err := newEngineFn(lc, requestConfig{
 		Thinking: *thinking, MaxTokens: *maxTokens, Seed: uint32(*seed),
 		Tools: toolSchemas,
@@ -225,7 +226,7 @@ func run(argv []string) int {
 		Stderr:       os.Stderr,
 	})
 	if err != nil {
-		stopSpinner()
+		sp.stop()
 		return fatal("%v", err)
 	}
 	defer eng.Close()
@@ -238,10 +239,11 @@ func run(argv []string) int {
 		MaxTool:  *maxTool,
 	}
 	l.OnAppend = trans.append
+	l.OnStep = sp.step
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	final, err := l.Run(ctx, msgs)
-	stopSpinner()
+	sp.stop()
 	if err != nil {
 		return fatal("%v", err)
 	}

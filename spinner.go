@@ -10,25 +10,59 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// startSpinner keeps progress on stderr, leaving stdout for the answer. Fast
-// runs finish before the first tick, so they don't flash a transient indicator.
-// The returned stop waits for cleanup and is safe to call more than once.
-func startSpinner(w io.Writer, enabled bool) func() {
+// spinner keeps progress on stderr, leaving stdout for the answer. step
+// relabels the indicator with the current activity (Thinking, Reading, ...),
+// and the loop calls it as it advances. Fast runs finish before the first
+// tick, so they never flash a transient indicator.
+type spinner struct {
+	w       io.Writer
+	mu      sync.Mutex
+	label   string
+	ticks   *time.Ticker
+	done    chan struct{}
+	stopped chan struct{}
+	once    sync.Once
+}
+
+// startSpinner returns a spinning spinner, or an inert one when w is not an
+// interactive terminal. An inert spinner's step is a no-op and its stop
+// returns immediately.
+func startSpinner(w io.Writer, enabled bool) *spinner {
+	s := &spinner{w: w, label: "Working"}
 	if !enabled {
-		return func() {}
+		return s
 	}
-	ticks := time.NewTicker(100 * time.Millisecond)
-	done, stopped := make(chan struct{}), make(chan struct{})
+	s.ticks = time.NewTicker(100 * time.Millisecond)
+	s.done, s.stopped = make(chan struct{}), make(chan struct{})
 	go func() {
-		defer close(stopped)
-		defer ticks.Stop()
-		spin(w, ticks.C, done)
+		defer close(s.stopped)
+		defer s.ticks.Stop()
+		spin(s.w, s.ticks.C, s.done, s.current)
 	}()
-	var once sync.Once
-	return func() {
-		once.Do(func() { close(done) })
-		<-stopped
+	return s
+}
+
+// step relabels the indicator; the new label appears on the next tick.
+func (s *spinner) step(label string) {
+	s.mu.Lock()
+	s.label = label
+	s.mu.Unlock()
+}
+
+// stop erases the indicator and waits for cleanup. Safe to call more than
+// once; on an inert spinner it returns immediately.
+func (s *spinner) stop() {
+	if s.done == nil {
+		return
 	}
+	s.once.Do(func() { close(s.done) })
+	<-s.stopped
+}
+
+func (s *spinner) current() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.label
 }
 
 func spinnerEnabled() bool {
@@ -36,7 +70,9 @@ func spinnerEnabled() bool {
 	return err == nil && os.Getenv("TERM") != "dumb"
 }
 
-func spin(w io.Writer, ticks <-chan time.Time, done <-chan struct{}) {
+// spin animates one indicator line, redrawing it with label() on every tick.
+// Each frame clears the whole line first so a shorter label leaves no residue.
+func spin(w io.Writer, ticks <-chan time.Time, done <-chan struct{}, label func() string) {
 	frames := []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 	frame := 0
 	for {
@@ -47,7 +83,7 @@ func spin(w io.Writer, ticks <-chan time.Time, done <-chan struct{}) {
 			}
 			return
 		case <-ticks:
-			_, _ = fmt.Fprintf(w, "\r%c Working…", frames[frame%len(frames)])
+			_, _ = fmt.Fprintf(w, "\r\x1b[2K%c %s…", frames[frame%len(frames)], label())
 			frame++
 		}
 	}
