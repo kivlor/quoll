@@ -19,7 +19,7 @@ var fakeGGUF = "GGUF\x03\x00\x00\x00" + strings.Repeat("weights", 1000)
 func serveModel(t *testing.T, env *modelEnv) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, fakeGGUF)
+		_, _ = fmt.Fprint(w, fakeGGUF)
 	}))
 	t.Cleanup(srv.Close)
 	env.URL = srv.URL + "/Qwen3.5-4B-Q4_K_M.gguf"
@@ -125,7 +125,7 @@ func TestInstallDefaultModelUsesCache(t *testing.T) {
 func TestInstallDefaultModelBadMagic(t *testing.T) {
 	env := modelEnvFor(t.TempDir())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, "not-a-gguf-at-all")
+		_, _ = fmt.Fprint(w, "not-a-gguf-at-all")
 	}))
 	t.Cleanup(srv.Close)
 	env.URL = srv.URL + "/Qwen3.5-4B-Q4_K_M.gguf"

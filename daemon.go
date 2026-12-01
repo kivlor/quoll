@@ -285,11 +285,14 @@ func (d *daemonServer) shutdown() {
 		if d.idleT != nil {
 			d.idleT.Stop()
 		}
-		d.genMu.Lock() // wait for the in-flight generation (canceled above)
-		d.genMu.Unlock()
+		// hold the generation lock through cleanup: the in-flight request was
+		// canceled above and returns promptly, and no later acquirer touches
+		// the engine once stopping is set
+		d.genMu.Lock()
 		_ = d.ln.Close()
 		_ = os.Remove(d.sock)
 		removePidFile(d.pidPath, os.Getpid())
+		d.genMu.Unlock()
 		close(d.done)
 	})
 }

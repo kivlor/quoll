@@ -33,6 +33,9 @@ func TestCLIVersion(t *testing.T) {
 }
 
 func TestCLIMissingModel(t *testing.T) {
+	// An isolated home keeps the assertion hermetic: a real ~/.quoll with a
+	// cached default model would resolve the model and run to completion.
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("QUOLL_MODEL", "")
 	t.Setenv("YZMA_LIB", "")
 	t.Setenv("QUOLL_LIB", "")

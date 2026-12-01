@@ -74,7 +74,7 @@ func installDefaultModel(env modelEnv) (string, error) {
 	if !env.Auto && !askModelInstall(env, dest) {
 		return "", fmt.Errorf("model download declined; fetch one manually:\n  curl -L -o %s %s", dest, env.URL)
 	}
-	fmt.Fprintf(env.Stderr, "downloading %s\n", env.URL)
+	_, _ = fmt.Fprintf(env.Stderr, "downloading %s\n", env.URL)
 	if err := downloadModel(env, dest); err != nil {
 		return "", err
 	}
@@ -83,7 +83,7 @@ func installDefaultModel(env modelEnv) (string, error) {
 
 // askModelInstall prints the offer and reads one yes/no line from env.Stdin.
 func askModelInstall(env modelEnv, dest string) bool {
-	fmt.Fprintf(env.Stderr,
+	_, _ = fmt.Fprintf(env.Stderr,
 		"no model checkpoint found.\n"+
 			"quoll can download the default model — Qwen3.5-4B (Q4_K_M, ~3 GB) — to %s\n"+
 			"Download now? [y/N] ", dest)
@@ -139,7 +139,7 @@ func downloadModel(env modelEnv, dest string) error {
 			n += int64(r)
 			if now := time.Now(); now.Sub(last) > 500*time.Millisecond {
 				last = now
-				fmt.Fprint(env.Stderr, progressLine(n, resp.ContentLength))
+				_, _ = fmt.Fprint(env.Stderr, progressLine(n, resp.ContentLength))
 			}
 		}
 		if rerr == io.EOF {
@@ -149,7 +149,7 @@ func downloadModel(env modelEnv, dest string) error {
 			return fmt.Errorf("download %s: %w", env.URL, rerr)
 		}
 	}
-	fmt.Fprint(env.Stderr, progressLine(n, resp.ContentLength)+"\n")
+	_, _ = fmt.Fprint(env.Stderr, progressLine(n, resp.ContentLength)+"\n")
 	if err := f.Sync(); err != nil {
 		return fmt.Errorf("sync %s: %w", tmp, err)
 	}

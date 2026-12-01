@@ -35,7 +35,8 @@ func daemonDigest(lc loadConfig) string {
 		lc.NCtx = engineNCtx
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s\x00gpu=%t\x00nctx=%d\x00", lc.LibDir, lc.ModelPath, lc.GPU, lc.NCtx)
+	// hash.Hash never errors, but say so explicitly for errcheck
+	_, _ = fmt.Fprintf(h, "%s\x00%s\x00gpu=%t\x00nctx=%d\x00", lc.LibDir, lc.ModelPath, lc.GPU, lc.NCtx)
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
@@ -146,9 +147,9 @@ func connectOrSpawn(lc loadConfig, opts daemonOpts) (modelEngine, error) {
 	// Generation runs in the daemon: per-turn timings (QUOLL_TIMING=1) land in
 	// its log, so tell the user where to look instead of printing nothing.
 	announce := func(hello rpcFrame) {
-		fmt.Fprintf(opts.Stderr, "engine: %s\n", hello.Engine)
+		_, _ = fmt.Fprintf(opts.Stderr, "engine: %s\n", hello.Engine)
 		if os.Getenv("QUOLL_TIMING") != "" {
-			fmt.Fprintf(opts.Stderr, "gen: per-turn timings are appended to %s\n", logPath)
+			_, _ = fmt.Fprintf(opts.Stderr, "gen: per-turn timings are appended to %s\n", logPath)
 		}
 	}
 
