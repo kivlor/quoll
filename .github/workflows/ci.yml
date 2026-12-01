@@ -36,10 +36,10 @@ jobs:
       fail-fast: false
       matrix:
         # The bundled CPU profile builds with CGO_ENABLED=0 (purego, no cgo).
-        # macos-14 is arm64: keeps the darwin build (dylib lib names, purego)
+        # macos-15 is arm64: keeps the darwin build (dylib lib names, purego)
         # honest alongside the linux one.
         go-version: ['1.26.x', 'stable']
-        os: [ubuntu-latest, macos-14]
+        os: [ubuntu-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

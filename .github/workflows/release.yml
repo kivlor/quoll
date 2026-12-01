@@ -23,7 +23,7 @@ jobs:
           - os: ubuntu-latest
             processor: cuda-13
             asset: quoll-linux-amd64
-          - os: macos-14
+          - os: macos-15
             processor: metal
             asset: quoll-darwin-arm64
     runs-on: ${{ matrix.os }}
