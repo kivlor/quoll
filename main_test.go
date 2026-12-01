@@ -19,7 +19,7 @@ func installFakeEngine(t *testing.T, steps ...fakeStep) *fakeGen {
 	t.Helper()
 	gen := &fakeGen{steps: steps}
 	orig := newEngineFn
-	newEngineFn = func(_, _ string, _ engineConfig) (modelEngine, error) {
+	newEngineFn = func(_ loadConfig, _ requestConfig, _ daemonOpts) (modelEngine, error) {
 		return gen, nil
 	}
 	t.Cleanup(func() { newEngineFn = orig })

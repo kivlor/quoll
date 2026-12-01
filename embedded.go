@@ -19,23 +19,35 @@ const (
 	engineMaxTokens = 2048 // default output-token budget per turn
 )
 
-type engineConfig struct {
+// loadConfig identifies the engine a process must load: lib dir, model
+// checkpoint, GPU offload and context size. It is stable for the lifetime of
+// one loaded engine and keys the warm-model daemon (a different -model or
+// -gpu gets its own daemon), so every field participates in the socket digest.
+type loadConfig struct {
+	LibDir    string
+	ModelPath string
+	GPU       bool
+	NCtx      int // context window (tokens); 0 = engineNCtx
+}
+
+// requestConfig varies per Generate call and travels with each request: the
+// daemon rebuilds the adapter and sampler chain from it, so thinking mode,
+// token budget, seed and tool schemas stay client-owned (PLAN §protocol).
+type requestConfig struct {
 	Thinking  bool
 	MaxTokens int
 	Seed      uint32
-	GPU       bool
 	Tools     []toolDef
 }
 
 // engine owns one model/context. All model-format knowledge lives in the
-// adapter; the engine only renders, samples and decodes.
+// adapter, which is rebuilt per request from requestConfig; the engine only
+// renders, samples and decodes.
 type engine struct {
-	adapter   *qwenAdapter
-	vocab     llama.Vocab
-	model     llama.Model
-	lctx      llama.Context
-	maxTokens int
-	seed      uint32
+	vocab   llama.Vocab
+	model   llama.Model
+	lctx    llama.Context
+	summary string
 }
 
 // validateEngineAssets checks that the required local assets were provided.
@@ -51,22 +63,24 @@ func validateEngineAssets(libDir, modelPath string) error {
 	return nil
 }
 
-// newEngine loads and validates the native runtime and GGUF checkpoint.
-func newEngine(libDir, modelPath string, cfg engineConfig) (*engine, error) {
-	if err := validateEngineAssets(libDir, modelPath); err != nil {
+// newEngine loads and validates the native runtime and GGUF checkpoint
+// once; per-request state (thinking, budget, seed, tools) arrives with each
+// Generate call instead (PLAN M1).
+func newEngine(lc loadConfig) (*engine, error) {
+	if err := validateEngineAssets(lc.LibDir, lc.ModelPath); err != nil {
 		return nil, err
 	}
-	if info, err := os.Stat(libDir); err != nil || !info.IsDir() {
-		return nil, fmt.Errorf("llama.cpp library directory unavailable: %s", libDir)
+	if lc.NCtx <= 0 {
+		lc.NCtx = engineNCtx
 	}
-	if info, err := os.Stat(modelPath); err != nil || !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("model file unavailable: %s", modelPath)
+	if info, err := os.Stat(lc.LibDir); err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("llama.cpp library directory unavailable: %s", lc.LibDir)
 	}
-	if cfg.MaxTokens <= 0 {
-		cfg.MaxTokens = engineMaxTokens
+	if info, err := os.Stat(lc.ModelPath); err != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("model file unavailable: %s", lc.ModelPath)
 	}
-	if err := llama.Load(libDir); err != nil {
-		return nil, fmt.Errorf("load llama.cpp libraries from %s: %w", libDir, err)
+	if err := llama.Load(lc.LibDir); err != nil {
+		return nil, fmt.Errorf("load llama.cpp libraries from %s: %w", lc.LibDir, err)
 	}
 	llama.LogSet(llama.LogSilent())
 	if err := llama.Init(); err != nil {
@@ -76,7 +90,8 @@ func newEngine(libDir, modelPath string, cfg engineConfig) (*engine, error) {
 	// One stderr line names the compute backend the run will actually use, so
 	// a silent CPU fallback is visible; QUOLL_VERBOSE=1 adds llama.cpp's full
 	// system report.
-	fmt.Fprintf(os.Stderr, "engine: %s\n", engineSummary(cfg.GPU))
+	summary := engineSummary(lc.GPU)
+	fmt.Fprintf(os.Stderr, "engine: %s\n", summary)
 	if os.Getenv("QUOLL_VERBOSE") != "" {
 		if info := llama.PrintSystemInfo(); info != "" {
 			fmt.Fprint(os.Stderr, info)
@@ -85,51 +100,50 @@ func newEngine(libDir, modelPath string, cfg engineConfig) (*engine, error) {
 
 	mp := llama.ModelDefaultParams()
 	mp.NGpuLayers = 99 // GPU offload by default; llama.cpp falls back to CPU
-	if !cfg.GPU {      // -gpu=false: keep every layer on the CPU
+	if !lc.GPU {       // -gpu=false: keep every layer on the CPU
 		mp.NGpuLayers = 0
 	}
-	model, err := llama.ModelLoadFromFile(modelPath, mp)
-	if (err != nil || model == 0) && cfg.GPU {
+	model, err := llama.ModelLoadFromFile(lc.ModelPath, mp)
+	if (err != nil || model == 0) && lc.GPU {
 		// A model too big for VRAM is the common failure, and llama.cpp does
 		// not auto-reduce offloaded layers: retry once on the CPU rather than
 		// hard-failing a run that would otherwise work.
 		gerr := err
 		mp.NGpuLayers = 0
-		model, err = llama.ModelLoadFromFile(modelPath, mp)
+		model, err = llama.ModelLoadFromFile(lc.ModelPath, mp)
 		if err == nil && model != 0 {
-			fmt.Fprint(os.Stderr, "engine: CPU (GPU load failed; continuing without offload)\n")
+			summary = "CPU (GPU load failed; continuing without offload)"
+			fmt.Fprintf(os.Stderr, "engine: %s\n", summary)
 		} else if gerr != nil {
 			err = gerr // report the GPU attempt's error, the more telling one
 		}
 	}
 	if err != nil || model == 0 {
 		llama.Close()
-		return nil, fmt.Errorf("load model %s: %v", modelPath, err)
+		return nil, fmt.Errorf("load model %s: %v", lc.ModelPath, err)
 	}
 	tmpl := llama.ModelChatTemplate(model, "")
 	if !strings.Contains(tmpl, toolFnHead) || !strings.Contains(tmpl, "<tool_response>") || !strings.Contains(tmpl, chatStart) || !strings.Contains(tmpl, thinkOpen[:len(thinkOpen)-1]) {
 		_ = llama.ModelFree(model)
 		llama.Close()
-		return nil, fmt.Errorf("model %s does not advertise the supported Qwen3.5 tool format", modelPath)
+		return nil, fmt.Errorf("model %s does not advertise the supported Qwen3.5 tool format", lc.ModelPath)
 	}
 	vocab := llama.ModelGetVocab(model)
 	cp := llama.ContextDefaultParams()
-	cp.NCtx = engineNCtx
+	cp.NCtx = uint32(lc.NCtx)
 	lctx, err := llama.InitFromModel(model, cp)
 	if err != nil {
 		_ = llama.ModelFree(model)
 		llama.Close()
 		return nil, fmt.Errorf("init model context: %w", err)
 	}
-	return &engine{
-		adapter:   &qwenAdapter{Tools: cfg.Tools, Thinking: cfg.Thinking},
-		vocab:     vocab,
-		model:     model,
-		lctx:      lctx,
-		maxTokens: cfg.MaxTokens,
-		seed:      cfg.Seed,
-	}, nil
+	return &engine{vocab: vocab, model: model, lctx: lctx, summary: summary}, nil
 }
+
+// Summary names the compute backend this engine generates on; the daemon
+// reports it in the hello handshake so every client can print its engine:
+// line without paying any load cost.
+func (e *engine) Summary() string { return e.summary }
 
 // engineSummary names the compute backend a run will generate on, so a
 // silent fallback is visible on stderr: "Metal (Apple M4 Pro)",
@@ -166,8 +180,15 @@ func (e *engine) Close() {
 // pass, returning the model's reasoning (inside <think>, may be empty) and
 // its answer text. Re-prefill is used each turn: the transcript is the only
 // session state, which also makes resume byte-identical (PRD-embedded §4).
-func (e *engine) Generate(ctx context.Context, msgs []message) (reasoning, text string, err error) {
-	prompt, prefill := e.adapter.render(msgs)
+func (e *engine) Generate(ctx context.Context, rc requestConfig, msgs []message) (reasoning, text string, err error) {
+	// The adapter and token budget are per-request state (PLAN M1): one warm
+	// engine serves clients with different thinking modes, seeds and tools.
+	adapter := &qwenAdapter{Tools: rc.Tools, Thinking: rc.Thinking}
+	maxTokens := rc.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = engineMaxTokens
+	}
+	prompt, prefill := adapter.render(msgs)
 	mem, err := llama.GetMemory(e.lctx)
 	if err != nil {
 		return "", "", fmt.Errorf("get model memory: %w", err)
@@ -176,7 +197,7 @@ func (e *engine) Generate(ctx context.Context, msgs []message) (reasoning, text 
 		return "", "", fmt.Errorf("clear model memory: %w", err)
 	}
 	tokens := llama.Tokenize(e.vocab, prompt+prefill, true, true)
-	budget := min(e.maxTokens, int(llama.NCtx(e.lctx))-len(tokens))
+	budget := min(maxTokens, int(llama.NCtx(e.lctx))-len(tokens))
 	if budget <= 0 {
 		return "", "", fmt.Errorf("context limit reached: prompt is %d tokens (n_ctx %d)", len(tokens), llama.NCtx(e.lctx))
 	}
@@ -186,11 +207,11 @@ func (e *engine) Generate(ctx context.Context, msgs []message) (reasoning, text 
 			turn++
 		}
 	}
-	out, err := e.sample(ctx, tokens, budget, e.seed+uint32(turn))
+	out, err := e.sample(ctx, tokens, budget, rc.Seed+uint32(turn))
 	if err != nil {
 		return "", "", err
 	}
-	return e.adapter.extract(out)
+	return adapter.extract(out)
 }
 
 // sample decodes the prompt in batches, then generates up to budget tokens

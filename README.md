@@ -5,7 +5,9 @@
 # quoll
 
 A self-contained coding agent in Go: one binary, three tools (`find`, `read`,
-`write`), an embedded local model, and no server. The `quoll` process loads a
+`write`), an embedded local model, and no network. A tiny local daemon keeps
+the loaded model warm between runs (idle exit, auto-respawn). The `quoll`
+process loads a
 Qwen3.5-family GGUF, generates a turn in-process (yzma/llama.cpp via purego,
 no cgo, no network), executes any tool calls, and feeds the results back until
 it answers — jailed inside one root directory.
@@ -37,7 +39,8 @@ outside the supported family.
         "find the TODO comments in *.go files and collect them into TODOS.md"
 
 Flags: `-root`, `-lib`, `-model`, `-max-steps`, `-max-tool`, `-max-tokens`,
-`-session`, `-thinking`, `-seed`, `-gpu`, `-version`. Prompt comes from the
+`-session`, `-thinking`, `-seed`, `-gpu`, `-daemon-idle`, `-no-daemon`,
+`-serve`, `-version`. Prompt comes from the
 trailing arguments or stdin (heredoc-friendly); with neither, quoll exits
 with an error instead of waiting for you to type one at a terminal. The
 model path can also come from `QUOLL_MODEL`.
@@ -55,6 +58,34 @@ forces CPU-only. Every run prints its
 engine line to stderr (e.g. `engine: Metal (Apple M4 Pro)`) so a silent
 fallback is visible; set `QUOLL_VERBOSE=1` for llama.cpp's full system
 report.
+
+## Warm model daemon
+
+Loading ~3 GB of weights into llama.cpp dominates time-to-first-token, so a
+normal run no longer pays it: it connects to a warm-model daemon that stays
+resident between invocations and shares one loaded engine across every
+`quoll` call. The first run spawns it detached
+(`~/.quoll/daemon-<digest>.sock`, the digest covering lib dir, model, GPU and
+context size — a different `-model` or `-gpu` gets its own daemon), the run
+proceeds over that socket, and the daemon exits by itself after 10 minutes
+idle. Parallel quolls with the same model queue on the one engine instead of
+each pinning their own copy of the weights. The daemon is a stateless
+text-in/text-out service: tools, the jail and the transcript never leave the
+client process.
+
+If the daemon cannot be spawned or dialed — a crashed daemon, a failed
+spawn, a 30 s readiness timeout — the run falls back to loading the engine
+in-process, exactly as before, and the next run respawns it. A version
+mismatch (a leftover daemon from an older quoll) is retired automatically:
+the client SIGTERMs it, the daemon unlinks its socket, and a fresh one takes
+over.
+
+Opt out with `-no-daemon` or `QUOLL_DAEMON=0` to load the model in-process
+every run. `-daemon-idle` / `QUOLL_DAEMON_IDLE` tune the idle timeout (e.g.
+`-daemon-idle 1h`), and `~/.quoll/daemon-<digest>.log` collects the daemon's
+output. Ctrl-C during a run cancels the in-flight generation on the daemon
+too, not just the client. `quoll -serve` runs the daemon role directly —
+normally you never need it.
 
 Each run is saved as JSONL under `.quoll/`; resume with `-session <file>`, and
 running with `-session <file>` and no prompt replays the last answer.
@@ -76,7 +107,8 @@ XML tool calls) lives in `adapter.go`. The same adapter and executable run any
 checkpoint whose format matches this family subset — e.g. BotPsy-0.8B and
 Qwen3.5-2B-Artemis — without code changes. Model-format details stay out of
 the tool implementations and the transcript schema. See `embedded.go` for the
-in-process engine and `loop.go` for the turn/tool loop.
+in-process engine, `loop.go` for the turn/tool loop, and `daemon.go` /
+`rpc.go` / `spawn.go` for the warm-model daemon.
 
 ## Build from source
 

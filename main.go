@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var version = "0.5.0"
+var version = "0.6.0"
 
 // modelEngine is the engine contract the CLI needs: one turn of generation
 // plus a Close to release native resources. Both the real embedded engine and
@@ -24,10 +24,46 @@ type modelEngine interface {
 }
 
 // newEngineFn is a seam for CLI tests: they replace it with a fake generator
-// so no native libraries or GGUF are needed. Production uses newEngine.
-var newEngineFn = func(lib, model string, cfg engineConfig) (modelEngine, error) {
-	return newEngine(lib, model, cfg)
+// so no native libraries, socket, daemon, or GGUF are needed. Production
+// resolves remote daemon → spawn → in-process (PLAN M3).
+var newEngineFn = func(lc loadConfig, rc requestConfig, opts daemonOpts) (modelEngine, error) {
+	return resolveEngine(lc, rc, opts)
 }
+
+// newLocalEngineFn is the in-process fallback seam: production loads the
+// real embedded engine; tests substitute a fake.
+var newLocalEngineFn = func(lc loadConfig) (daemonGen, error) {
+	return newEngine(lc)
+}
+
+// resolveEngine picks the compute path: a warm daemon if one answers (or can
+// be spawned), else today's in-process engine. A spawn or dial failure is
+// not fatal — the run continues in-process and the next run respawns.
+func resolveEngine(lc loadConfig, rc requestConfig, opts daemonOpts) (modelEngine, error) {
+	if !opts.Disabled {
+		if eng, err := connectOrSpawn(lc, opts); err == nil {
+			return eng, nil
+		}
+	}
+	e, err := newLocalEngineFn(lc)
+	if err != nil {
+		return nil, err
+	}
+	return &boundEngine{e: e, rc: rc}, nil
+}
+
+// boundEngine adapts the per-request engine API to the CLI's one-config-per-
+// run generator contract: the request config is fixed for the process.
+type boundEngine struct {
+	e  daemonGen
+	rc requestConfig
+}
+
+func (b *boundEngine) Generate(ctx context.Context, msgs []message) (string, string, error) {
+	return b.e.Generate(ctx, b.rc, msgs)
+}
+
+func (b *boundEngine) Close() { b.e.Close() }
 
 // stdinTTY is the seam CLI tests use to simulate an interactive stdin;
 // production defers to stdinIsTTY (model.go).
@@ -41,17 +77,20 @@ func run(argv []string) int {
 	fs := flag.NewFlagSet("quoll", flag.ContinueOnError)
 	bundledLib, bundledModel := bundledAssets()
 	var (
-		root      = fs.String("root", ".", "jail root for all file tools")
-		libDir    = fs.String("lib", assetDefault(bundledLib, "QUOLL_LIB", "YZMA_LIB"), "llama.cpp shared-library dir (env QUOLL_LIB, YZMA_LIB)")
-		modelPath = fs.String("model", assetDefault(bundledModel, "QUOLL_MODEL"), "GGUF checkpoint (env QUOLL_MODEL; without one, quoll offers to fetch Qwen3.5-4B)")
-		maxSteps  = fs.Int("max-steps", 40, "max model turns per run")
-		maxTool   = fs.Int("max-tool", 20000, "max bytes of any single tool result")
-		maxTokens = fs.Int("max-tokens", engineMaxTokens, "max generated tokens per turn")
-		session   = fs.String("session", "", "resume a saved session (JSONL path)")
-		thinking  = fs.Bool("thinking", true, "enable the model's thinking block")
-		gpu       = fs.Bool("gpu", true, "offload model layers to the GPU when a device exists (Metal on macOS, CUDA 13 on Linux; falls back to CPU; -gpu=false forces CPU)")
-		seed      = fs.Uint("seed", 1, "sampling seed")
-		showVer   = fs.Bool("version", false, "print version")
+		root       = fs.String("root", ".", "jail root for all file tools")
+		libDir     = fs.String("lib", assetDefault(bundledLib, "QUOLL_LIB", "YZMA_LIB"), "llama.cpp shared-library dir (env QUOLL_LIB, YZMA_LIB)")
+		modelPath  = fs.String("model", assetDefault(bundledModel, "QUOLL_MODEL"), "GGUF checkpoint (env QUOLL_MODEL; without one, quoll offers to fetch Qwen3.5-4B)")
+		maxSteps   = fs.Int("max-steps", 40, "max model turns per run")
+		maxTool    = fs.Int("max-tool", 20000, "max bytes of any single tool result")
+		maxTokens  = fs.Int("max-tokens", engineMaxTokens, "max generated tokens per turn")
+		session    = fs.String("session", "", "resume a saved session (JSONL path)")
+		thinking   = fs.Bool("thinking", true, "enable the model's thinking block")
+		gpu        = fs.Bool("gpu", true, "offload model layers to the GPU when a device exists (Metal on macOS, CUDA 13 on Linux; falls back to CPU; -gpu=false forces CPU)")
+		seed       = fs.Uint("seed", 1, "sampling seed")
+		showVer    = fs.Bool("version", false, "print version")
+		serve      = fs.Bool("serve", false, "run as the warm-model daemon (normally spawned automatically; exits when idle)")
+		noDaemon   = fs.Bool("no-daemon", false, "load the model in-process instead of using the warm-model daemon (env QUOLL_DAEMON=0)")
+		daemonIdle = fs.Duration("daemon-idle", defaultDaemonIdle, "idle time before the warm-model daemon exits (env QUOLL_DAEMON_IDLE)")
 	)
 	if err := fs.Parse(argv); err != nil {
 		if err == flag.ErrHelp {
@@ -62,6 +101,17 @@ func run(argv []string) int {
 	if *showVer {
 		fmt.Println("quoll " + version)
 		return 0
+	}
+	if *serve {
+		if len(fs.Args()) > 0 {
+			return fatal("-serve does not take a prompt")
+		}
+		if *session != "" {
+			return fatal("-serve cannot be combined with -session")
+		}
+		if *noDaemon {
+			return fatal("-serve and -no-daemon are mutually exclusive")
+		}
 	}
 	// Bundled libs are the last resort: env vars and a staged lib dir beside
 	// the executable always win, so an explicit -lib can still override.
@@ -96,6 +146,17 @@ func run(argv []string) int {
 			return fatal("%v", err)
 		}
 		*modelPath = path
+	}
+
+	lc := loadConfig{LibDir: *libDir, ModelPath: *modelPath, GPU: *gpu}
+
+	// Daemon mode: load the engine once and serve Generate over the socket
+	// until idle or signal. No prompt, no transcript, no tools run here.
+	if *serve {
+		if err := serveDaemon(lc, daemonIdleFromEnv(*daemonIdle)); err != nil {
+			return fatal("%v", err)
+		}
+		return 0
 	}
 
 	absRoot, err := filepath.Abs(*root)
@@ -152,9 +213,14 @@ func run(argv []string) int {
 		return fatal("transcript: %v", err)
 	}
 
-	eng, err := newEngineFn(*libDir, *modelPath, engineConfig{
+	eng, err := newEngineFn(lc, requestConfig{
 		Thinking: *thinking, MaxTokens: *maxTokens, Seed: uint32(*seed),
-		GPU: *gpu, Tools: toolSchemas,
+		Tools: toolSchemas,
+	}, daemonOpts{
+		Disabled:     *noDaemon || os.Getenv("QUOLL_DAEMON") == "0",
+		Idle:         daemonIdleFromEnv(*daemonIdle),
+		ReadyTimeout: 30 * time.Second,
+		Stderr:       os.Stderr,
 	})
 	if err != nil {
 		return fatal("%v", err)
@@ -182,6 +248,17 @@ func run(argv []string) int {
 func sessionPath(root string) string {
 	name := fmt.Sprintf("%s-%d.jsonl", time.Now().Format("20060102-150405"), os.Getpid())
 	return filepath.Join(root, ".quoll", name)
+}
+
+// daemonIdleFromEnv applies the QUOLL_DAEMON_IDLE override; an unparseable
+// value falls back to the flag default rather than failing the run.
+func daemonIdleFromEnv(flagVal time.Duration) time.Duration {
+	if v := os.Getenv("QUOLL_DAEMON_IDLE"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return flagVal
 }
 
 func lastAssistant(msgs []message) *message {

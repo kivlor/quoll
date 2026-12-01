@@ -19,9 +19,7 @@ func TestEngineSmoke(t *testing.T) {
 	if lib == "" || model == "" {
 		t.Skip("set QUOLL_TEST_LIB and QUOLL_TEST_MODEL to run the real engine smoke test")
 	}
-	eng, err := newEngine(lib, model, engineConfig{
-		Thinking: false, MaxTokens: 128, Seed: 1, Tools: toolSchemas,
-	})
+	eng, err := newEngine(loadConfig{LibDir: lib, ModelPath: model, GPU: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +29,9 @@ func TestEngineSmoke(t *testing.T) {
 		{Role: "system", Content: defaultPersona},
 		{Role: "user", Content: "Reply with the single word OK."},
 	}
-	reasoning, text, err := eng.Generate(context.Background(), msgs)
+	reasoning, text, err := eng.Generate(context.Background(), requestConfig{
+		Thinking: false, MaxTokens: 128, Seed: 1, Tools: toolSchemas,
+	}, msgs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -57,14 +57,14 @@ func TestEngineGenerateBudgetExhaustion(t *testing.T) {
 	if lib == "" || model == "" {
 		t.Skip("set QUOLL_TEST_LIB and QUOLL_TEST_MODEL to run the real engine smoke test")
 	}
-	eng, err := newEngine(lib, model, engineConfig{
-		Thinking: false, MaxTokens: 1, Seed: 1, Tools: toolSchemas,
-	})
+	eng, err := newEngine(loadConfig{LibDir: lib, ModelPath: model, GPU: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer eng.Close()
-	_, _, err = eng.Generate(context.Background(), []message{
+	_, _, err = eng.Generate(context.Background(), requestConfig{
+		Thinking: false, MaxTokens: 1, Seed: 1, Tools: toolSchemas,
+	}, []message{
 		{Role: "system", Content: defaultPersona},
 		{Role: "user", Content: "Write a very long story about quolls."},
 	})
