@@ -42,6 +42,10 @@ var newLocalEngineFn = func(lc loadConfig) (daemonGen, error) {
 func resolveEngine(lc loadConfig, rc requestConfig, opts daemonOpts) (modelEngine, error) {
 	if !opts.Disabled {
 		if eng, err := connectOrSpawn(lc, opts); err == nil {
+			// Bind this run's request config to the client so thinking,
+			// token budget, seed and tools travel with every frame: the
+			// warm daemon holds only the model, never per-run state.
+			eng.(*remoteEngine).rc = rc
 			return eng, nil
 		}
 	}

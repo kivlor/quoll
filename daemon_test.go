@@ -502,6 +502,48 @@ func TestConnectOrSpawnWarm(t *testing.T) {
 	}
 }
 
+func TestResolveEngineWarmDaemonBindsRequestConfig(t *testing.T) {
+	lc := loadConfig{LibDir: "test-lib", ModelPath: "test.gguf"}
+	sock, _, _, pid := testPaths(t, lc)
+
+	// The daemon records the requestConfig it was handed per frame.
+	gotCh := make(chan requestConfig, 4)
+	gen := &fakeDaemonGen{fn: func(_ context.Context, rc requestConfig, _ []message) (string, string, error) {
+		gotCh <- rc
+		return "", "warm", nil
+	}}
+	startTestDaemon(t, sock, pid, time.Minute, gen)
+
+	origExec := execDaemonFn
+	execDaemonFn = func(loadConfig, time.Duration) error {
+		t.Fatal("a warm daemon must not be respawned")
+		return nil
+	}
+	t.Cleanup(func() { execDaemonFn = origExec })
+
+	want := requestConfig{
+		Thinking: true, MaxTokens: 4096, Seed: 7,
+		Tools: []toolDef{{Type: "function", Function: toolDefFn{Name: "find"}}},
+	}
+	eng, err := resolveEngine(lc, want, testOpts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	if _, text, err := eng.Generate(context.Background(), []message{{Role: "user", Content: "hi"}}); err != nil || text != "warm" {
+		t.Fatalf("warm daemon: text=%q err=%v", text, err)
+	}
+	select {
+	case got := <-gotCh:
+		if !got.Thinking || got.MaxTokens != want.MaxTokens || got.Seed != want.Seed ||
+			len(got.Tools) != 1 || got.Tools[0].Function.Name != "find" {
+			t.Fatalf("daemon got %+v, want the run's request config %+v", got, want)
+		}
+	default:
+		t.Fatal("daemon received no request config")
+	}
+}
+
 func TestResolveEngineSpawnFailureFallsBack(t *testing.T) {
 	lc := loadConfig{LibDir: "test-lib", ModelPath: "test.gguf"}
 	testPaths(t, lc) // fake home: no daemon answers, spawn "fails"
