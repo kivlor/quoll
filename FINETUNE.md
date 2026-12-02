@@ -100,6 +100,22 @@ The 2B's suite18 failures define the fine-tune curriculum precisely:
   invents answers without calling `find`, and waffles on prose tasks.
   Fine-tuning cannot fix "doesn't reason"; it can fix "doesn't behave".
 
+## Fine-tuning venue: RunPod
+
+Fine-tuning runs on RunPod (API key in the shell profile; the 27B
+baseline already validated the workflow end-to-end — deploy via GraphQL
+with `minCudaVersion: 13`, public IP for direct SSH/scp, terminate when
+done). Hardware guidance for the 2B:
+
+- **QLoRA**: a 24 GB RTX 4090 (~$0.89/hr) is plenty; expect a few dollars
+  per run
+- **full fine-tune** (bf16 weights + optimizer state ~≈ 20+ GB for 2B):
+  a 48 GB A40/A6000 (~$0.59–0.69/hr) — ironically cheaper than the 4090 on
+  RunPod's secure cloud
+- training data: quoll transcripts from bench runs (the .quoll/*.jsonl
+  files), which conveniently capture exactly the tool-call format and
+  the termination discipline we want to teach
+
 ## What the fine-tune must fix
 
 Measured against the current bench suite, in priority order:
