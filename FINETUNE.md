@@ -45,8 +45,10 @@ The 4B is not perfect either — useful calibration for "on par":
   schemas now visible in `<tools>`, the 4B sometimes emits a complete
   `<function=write>` block but omits the outer closing tag; the parser
   hard-rejects it three times and the run dies. Reproduces ~2/3 seeds.
-  Open question: accept an unambiguous inner block in the parser
-  (robustness) vs leave it as a model-behavior signal (bench honesty).
+  Decision (2026-12-02): the parser stays **strict** — a missing closing
+  tag is model behavior, and absorbing it in the harness would hide
+  exactly the signal the fine-tune must eliminate. The 27B Northstar
+  is expected to pass it untouched.
 
 The 2B's suite18 failures define the fine-tune curriculum precisely:
 
