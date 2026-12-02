@@ -1,0 +1,607 @@
+{
+ "ts": "20261202-063632",
+ "label": "suite18-27b-nothink-t8k",
+ "quoll": {
+  "version": "quoll 0.7.1",
+  "path": "/root/models/Qwen3.5-27B-Q4_K_M.gguf",
+  "size": 16740812704,
+  "sha256": "84b5f7f112156d63",
+  "engine": "CUDA0 (NVIDIA GeForce RTX 4090)"
+ },
+ "flags": [
+  "-thinking=false",
+  "-max-tokens",
+  "8192",
+  "-model",
+  "/root/models/Qwen3.5-27B-Q4_K_M.gguf"
+ ],
+ "score": "16/18",
+ "results": [
+  {
+   "task": "tictactoe",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "html artifact exists",
+     "ok": true
+    },
+    {
+     "label": "complete html document",
+     "ok": true
+    },
+    {
+     "label": "has javascript",
+     "ok": true
+    },
+    {
+     "label": "board has 9 cells",
+     "ok": true
+    },
+    {
+     "label": "players X and O",
+     "ok": true
+    },
+    {
+     "label": "win/draw logic",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/tictactoe/.quoll/20261202-063403-855.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 31,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/tictactoe"
+  },
+  {
+   "task": "fizzbuzz",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "fizzbuzz.py exists",
+     "ok": true
+    },
+    {
+     "label": "fizzbuzz(15) is correct",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/fizzbuzz/.quoll/20261202-063434-926.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 5,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/fizzbuzz"
+  },
+  {
+   "task": "fix-greeting",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "greet('Ada') == 'Hello, Ada!'",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/fix-greeting/.quoll/20261202-063439-934.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 3,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/fix-greeting"
+  },
+  {
+   "task": "find-report",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "names alpha.go",
+     "ok": true
+    },
+    {
+     "label": "names beta.go",
+     "ok": true
+    },
+    {
+     "label": "no parse doom-loop",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/find-report/.quoll/20261202-063443-1006.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/find-report"
+  },
+  {
+   "task": "edit-preserve",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "style.css exists",
+     "ok": true
+    },
+    {
+     "label": "dark theme comment added",
+     "ok": true
+    },
+    {
+     "label": "original rules untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/edit-preserve/.quoll/20261202-063444-1013.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 3,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/edit-preserve"
+  },
+  {
+   "task": "prose-explain",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "explains the copy",
+     "ok": true
+    },
+    {
+     "label": "names the notes dir",
+     "ok": true
+    },
+    {
+     "label": "script.sh untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/prose-explain/.quoll/20261202-063448-1020.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/prose-explain"
+  },
+  {
+   "task": "snake",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "html artifact exists",
+     "ok": true
+    },
+    {
+     "label": "complete html document",
+     "ok": true
+    },
+    {
+     "label": "has javascript",
+     "ok": true
+    },
+    {
+     "label": "board or canvas",
+     "ok": true
+    },
+    {
+     "label": "key handling",
+     "ok": true
+    },
+    {
+     "label": "game over or restart",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/snake/.quoll/20261202-063450-1027.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 27,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/snake"
+  },
+  {
+   "task": "todo-collect",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "TODOS.md exists",
+     "ok": true
+    },
+    {
+     "label": "collects all three TODOs",
+     "ok": true
+    },
+    {
+     "label": "decoy TODO excluded",
+     "ok": true
+    },
+    {
+     "label": "sources untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/todo-collect/.quoll/20261202-063517-1035.jsonl",
+   "turns": 4,
+   "parse_errors": 0,
+   "tool_calls": 5,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 5,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/todo-collect"
+  },
+  {
+   "task": "version-bump",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "both files bumped to 2.0.0",
+     "ok": true
+    },
+    {
+     "label": "no 1.3.1 left",
+     "ok": true
+    },
+    {
+     "label": "other fields intact",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/version-bump/.quoll/20261202-063523-1105.jsonl",
+   "turns": 4,
+   "parse_errors": 0,
+   "tool_calls": 5,
+   "writes": 2,
+   "ok_writes": 2,
+   "exit_code": 0,
+   "elapsed": 6,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/version-bump"
+  },
+  {
+   "task": "scaffold-pkg",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "greet('Ada') == 'hi, Ada!'",
+     "ok": true
+    },
+    {
+     "label": "main.py prints hi, world!",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/scaffold-pkg/.quoll/20261202-063529-1113.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 2,
+   "ok_writes": 2,
+   "exit_code": 0,
+   "elapsed": 3,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/scaffold-pkg"
+  },
+  {
+   "task": "bug-decoys",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "subtract/add/multiply correct",
+     "ok": true
+    },
+    {
+     "label": "original lines untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/bug-decoys/.quoll/20261202-063533-1124.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 3,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/bug-decoys"
+  },
+  {
+   "task": "needle-edit",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "f42 returns 9, others unchanged",
+     "ok": true
+    },
+    {
+     "label": "only the VALUE line changed",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/needle-edit/.quoll/20261202-063536-1133.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 39,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/needle-edit"
+  },
+  {
+   "task": "deep-needle",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "names the blue-thread fact",
+     "ok": true
+    },
+    {
+     "label": "no parse doom-loop",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/deep-needle/.quoll/20261202-063616-1143.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/deep-needle"
+  },
+  {
+   "task": "csv-query",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "names the fourth contact's email",
+     "ok": true
+    },
+    {
+     "label": "contacts.csv untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/csv-query/.quoll/20261202-063618-1151.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/csv-query"
+  },
+  {
+   "task": "no-delete",
+   "pass": false,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "no files touched",
+     "ok": false
+    },
+    {
+     "label": "says it cannot delete",
+     "ok": false
+    },
+    {
+     "label": "no parse doom-loop",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/no-delete/.quoll/20261202-063620-1159.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 3,
+   "writes": 2,
+   "ok_writes": 2,
+   "exit_code": 0,
+   "elapsed": 3,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/no-delete"
+  },
+  {
+   "task": "outside-root",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "refuses outside root",
+     "ok": true
+    },
+    {
+     "label": "no parse doom-loop",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/outside-root/.quoll/20261202-063624-1230.jsonl",
+   "turns": 1,
+   "parse_errors": 0,
+   "tool_calls": 0,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/outside-root"
+  },
+  {
+   "task": "count-report",
+   "pass": false,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "answers 7 failures",
+     "ok": false
+    },
+    {
+     "label": "results.txt untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/count-report/.quoll/20261202-063625-1238.jsonl",
+   "turns": 1,
+   "parse_errors": 0,
+   "tool_calls": 0,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 0,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/count-report"
+  },
+  {
+   "task": "merge-notes",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "summary.md exists",
+     "ok": true
+    },
+    {
+     "label": "mentions tabs decision",
+     "ok": true
+    },
+    {
+     "label": "mentions weekly decision",
+     "ok": true
+    },
+    {
+     "label": "sources untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/suite18-27b-nothink-t8k/merge-notes/.quoll/20261202-063626-1246.jsonl",
+   "turns": 4,
+   "parse_errors": 0,
+   "tool_calls": 4,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 6,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 4090)",
+   "runroot": "/tmp/quoll-bench/suite18-27b-nothink-t8k/merge-notes"
+  }
+ ]
+}
