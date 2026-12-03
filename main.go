@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var version = "0.9.0"
+var version = "0.10.0"
 
 // modelEngine is the engine contract the CLI needs: one turn of generation
 // plus a Close to release native resources. Both the real embedded engine and
@@ -200,7 +200,7 @@ func run(argv []string) int {
 				return fatal("no prompt given (argument or stdin required)")
 			}
 		}
-		trans, err = newWorkspaceTranscript(absRoot, sessionPath(absRoot))
+		trans, err = newHomeTranscript(absRoot)
 	}
 	if err != nil {
 		return fatal("transcript: %v", err)
@@ -253,11 +253,6 @@ func run(argv []string) int {
 	}
 	fmt.Println(final.Content)
 	return 0
-}
-
-func sessionPath(root string) string {
-	name := fmt.Sprintf("%s-%d.jsonl", time.Now().Format("20060102-150405"), os.Getpid())
-	return filepath.Join(root, ".quoll", name)
 }
 
 // daemonIdleFromEnv applies the QUOLL_DAEMON_IDLE override; an unparseable

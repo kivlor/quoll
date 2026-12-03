@@ -64,14 +64,16 @@ def run_python(root, code, timeout=15):
 
 
 def stats_from_transcript(root):
-    trans = sorted(root.glob(".quoll/*.jsonl"), reverse=True)
+    sessions = Path.home() / ".quoll" / "sessions"
+    trans = sorted(sessions.glob(f"{root.name}-*.jsonl"),
+                   key=lambda p: p.stat().st_mtime)
     if not trans:
         return {}
-    msgs = [json.loads(l) for l in trans[0].read_text().splitlines() if l]
+    msgs = [json.loads(l) for l in trans[-1].read_text().splitlines() if l]
     tools = [m for m in msgs if m["role"] == "tool" and m.get("name") != "parse"]
     writes = [m for m in tools if m.get("name") == "write"]
     return {
-        "transcript": str(trans[0]),
+        "transcript": str(trans[-1]),
         "turns": sum(1 for m in msgs if m["role"] == "assistant"),
         "parse_errors": sum(1 for m in msgs if m["role"] == "tool" and m.get("name") == "parse"),
         "tool_calls": len(tools),

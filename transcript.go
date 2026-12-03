@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,21 +36,35 @@ func newTranscript(path string) (*transcript, error) {
 	return &transcript{f: f}, nil
 }
 
-// Implicit transcripts must not follow a workspace .quoll symlink outside root.
-func newWorkspaceTranscript(root, path string) (*transcript, error) {
-	dir, err := os.OpenRoot(root)
+// newHomeTranscript opens a fresh implicit session under ~/.quoll/sessions,
+// named <workspace>-<timestamp>-<pid>.jsonl: one file per run, never
+// appended to. The dir is user-owned (0700), so workspace content —
+// including symlinks planted in an untrusted root — cannot steer where a
+// session lands or read another project's transcripts.
+func newHomeTranscript(root string) (*transcript, error) {
+	home, err := quollHome()
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = dir.Close() }()
-	if err := dir.MkdirAll(".quoll", 0o700); err != nil {
+	dir := filepath.Join(home, "sessions")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	f, err := dir.OpenFile(filepath.Join(".quoll", filepath.Base(path)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return nil, err
+	_ = os.Chmod(dir, 0o700) // tighten pre-existing dirs; best effort
+	base := fmt.Sprintf("%s-%s-%d", filepath.Base(root), time.Now().Format("20060102-150405"), os.Getpid())
+	for try := 0; ; try++ {
+		name := base + ".jsonl"
+		if try > 0 { // same pid within one second (tests): never clobber
+			name = fmt.Sprintf("%s-%d.jsonl", base, try)
+		}
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			return &transcript{f: f}, nil
+		}
+		if !errors.Is(err, fs.ErrExist) || try >= 9 {
+			return nil, fmt.Errorf("session name collision under %s", dir)
+		}
 	}
-	return &transcript{f: f}, nil
 }
 
 func (t *transcript) append(m message) error {

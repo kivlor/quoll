@@ -105,8 +105,10 @@ output. Ctrl-C during a run cancels the in-flight generation on the daemon
 too, not just the client. `quoll -serve` runs the daemon role directly —
 normally you never need it.
 
-Each run is saved as JSONL under `.quoll/`; resume with `-session <file>`, and
-running with `-session <file>` and no prompt replays the last answer.
+Each run is saved as JSONL under `~/.quoll/sessions/`, named
+`<workspace>-<timestamp>-<pid>.jsonl` so runs from different projects stay
+tellable apart; resume with `-session <file>`, and running with
+`-session <file>` and no prompt replays the last answer.
 `read` returns raw text, preserving line endings and surrounding whitespace.
 Check the resulting files: normal completion does not verify the model's claims.
 

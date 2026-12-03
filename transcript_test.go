@@ -1,9 +1,7 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,10 +34,12 @@ func TestLoadTranscriptRejectsInvalidRecords(t *testing.T) {
 	}
 }
 
-func TestWorkspaceTranscriptDoesNotOverwriteExistingSession(t *testing.T) {
+func TestHomeTranscriptWritesUnderQuollSessions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
 	root := t.TempDir()
-	path := filepath.Join(root, ".quoll", "session.jsonl")
-	tr, err := newWorkspaceTranscript(root, path)
+
+	tr, err := newHomeTranscript(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,38 +51,63 @@ func TestWorkspaceTranscriptDoesNotOverwriteExistingSession(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	duplicate, err := newWorkspaceTranscript(root, path)
-	if err == nil {
-		_ = duplicate.close()
-		t.Fatal("opened an existing workspace transcript")
+	// The file lands under ~/.quoll/sessions, named after the workspace root.
+	sessions := filepath.Join(home, ".quoll", "sessions")
+	matches, err := filepath.Glob(filepath.Join(sessions, filepath.Base(root)+"-*.jsonl"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !errors.Is(err, fs.ErrExist) {
-		t.Fatalf("duplicate error = %v, want fs.ErrExist", err)
+	if len(matches) != 1 {
+		t.Fatalf("session files = %v", matches)
 	}
-	msgs, err := loadTranscript(path)
+	info, err := os.Stat(sessions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o700 {
+		t.Fatalf("sessions dir mode = %o, want 700", perm)
+	}
+	msgs, err := loadTranscript(matches[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(msgs) != 1 || msgs[0].Role != "user" || msgs[0].Content != "  first line\n\nlast line\n" {
-		t.Fatalf("existing transcript did not round-trip unchanged: %+v", msgs)
+		t.Fatalf("transcript did not round-trip unchanged: %+v", msgs)
 	}
 }
 
-func TestWorkspaceTranscriptRejectsExternalSymlink(t *testing.T) {
-	root, outside := t.TempDir(), t.TempDir()
-	if err := os.Symlink(outside, filepath.Join(root, ".quoll")); err != nil {
-		t.Skipf("symlink unavailable: %v", err)
+func TestHomeTranscriptDoesNotOverwriteExistingSession(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root := t.TempDir()
+
+	paths := make([]string, 2)
+	for i := range paths {
+		tr, err := newHomeTranscript(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The second call in the same process and second must pick a
+		// fresh name rather than append to or clobber the first.
+		if err := tr.append(message{Role: "user", Content: fmt.Sprintf("run %d", i)}); err != nil {
+			_ = tr.close()
+			t.Fatal(err)
+		}
+		if err := tr.close(); err != nil {
+			t.Fatal(err)
+		}
+		paths[i] = tr.f.Name()
 	}
-	tr, err := newWorkspaceTranscript(root, filepath.Join(root, ".quoll", "session.jsonl"))
-	if err == nil {
-		_ = tr.close()
-		t.Fatal("opened a transcript outside the workspace")
+	if paths[0] == paths[1] {
+		t.Fatalf("both runs wrote the same session file: %s", paths[0])
 	}
-	entries, err := os.ReadDir(outside)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("external directory was modified: %v", entries)
+	for i, path := range paths {
+		msgs, err := loadTranscript(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(msgs) != 1 || msgs[0].Content != fmt.Sprintf("run %d", i) {
+			t.Fatalf("session %q did not round-trip unchanged: %+v", path, msgs)
+		}
 	}
 }

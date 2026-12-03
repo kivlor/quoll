@@ -315,7 +315,7 @@ func TestLoopEndToEndViaTranscript(t *testing.T) {
 		{text: "all done"},
 	}}
 
-	path := filepath.Join(root, ".quoll", "t.jsonl")
+	path := filepath.Join(root, "t.jsonl") // explicit -session style path
 	tr, err := newTranscript(path)
 	if err != nil {
 		t.Fatal(err)

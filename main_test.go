@@ -58,6 +58,8 @@ func TestCLIBadRoot(t *testing.T) {
 
 func TestCLIStdinPrompt(t *testing.T) {
 	root := t.TempDir()
+	home := t.TempDir() // implicit sessions go to ~/.quoll/sessions
+	t.Setenv("HOME", home)
 	writeFile(t, root, "a.go", "package a // TODO: x\n")
 	gen := installFakeEngine(t,
 		fakeStep{text: callXML("find", "glob", "*.go")},
@@ -84,7 +86,7 @@ func TestCLIStdinPrompt(t *testing.T) {
 		t.Fatalf("generator used %d steps", gen.n)
 	}
 
-	matches, _ := filepath.Glob(filepath.Join(root, ".quoll", "*.jsonl"))
+	matches, _ := filepath.Glob(filepath.Join(home, ".quoll", "sessions", "*.jsonl"))
 	if len(matches) != 1 {
 		t.Fatalf("transcript files = %v", matches)
 	}
@@ -185,6 +187,8 @@ func TestCLISessionResumeAndReplay(t *testing.T) {
 
 func TestCLIUnknownToolContinues(t *testing.T) {
 	root := t.TempDir()
+	home := t.TempDir() // implicit sessions go to ~/.quoll/sessions
+	t.Setenv("HOME", home)
 	installFakeEngine(t,
 		fakeStep{text: callXML("exec", "cmd", "ls")},
 		fakeStep{text: "recovered"},
@@ -199,7 +203,7 @@ func TestCLIUnknownToolContinues(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d", code)
 	}
-	matches, _ := filepath.Glob(filepath.Join(root, ".quoll", "*.jsonl"))
+	matches, _ := filepath.Glob(filepath.Join(home, ".quoll", "sessions", "*.jsonl"))
 	if len(matches) != 1 {
 		t.Fatalf("transcripts = %v", matches)
 	}

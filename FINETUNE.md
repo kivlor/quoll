@@ -112,9 +112,9 @@ done). Hardware guidance for the 2B:
 - **full fine-tune** (bf16 weights + optimizer state ~≈ 20+ GB for 2B):
   a 48 GB A40/A6000 (~$0.59–0.69/hr) — ironically cheaper than the 4090 on
   RunPod's secure cloud
-- training data: quoll transcripts from bench runs (the .quoll/*.jsonl
-  files), which conveniently capture exactly the tool-call format and
-  the termination discipline we want to teach
+- training data: quoll transcripts from bench runs (the
+  `~/.quoll/sessions/*.jsonl` files), which conveniently capture exactly the
+  tool-call format and the termination discipline we want to teach
 
 ## What the fine-tune must fix
 
