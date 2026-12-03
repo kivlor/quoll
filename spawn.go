@@ -139,7 +139,7 @@ func connectOrSpawn(lc loadConfig, opts daemonOpts) (modelEngine, error) {
 		return nil, err
 	}
 	if opts.ReadyTimeout <= 0 {
-		opts.ReadyTimeout = 30 * time.Second // a 3 GB model load takes a while
+		opts.ReadyTimeout = 30 * time.Second // a model load takes a while
 	}
 	if opts.Stderr == nil {
 		opts.Stderr = os.Stderr

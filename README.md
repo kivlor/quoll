@@ -8,7 +8,8 @@ A self-contained coding agent in Go: one binary, three tools (`find`, `read`,
 `write`), an embedded local model, and no network. A tiny local daemon keeps
 the loaded model warm between runs (idle exit, auto-respawn). The `quoll`
 process loads a
-Qwen3.5-family GGUF, generates a turn in-process (yzma/llama.cpp via purego,
+Qwen3.5-family GGUF — by default quoll-2b, its own fine-tuned checkpoint for
+the jailed tool loop — generates a turn in-process (yzma/llama.cpp via purego,
 no cgo, no network), executes any tool calls, and feeds the results back until
 it answers — jailed inside one root directory.
 
@@ -26,10 +27,11 @@ Prefer a tarball? Grab `quoll-<os>-<arch>.tar.gz` from
 [releases](https://github.com/kivlor/quoll/releases).
 
 You also need a model, and quoll fetches one for you: on first run it offers
-to download the default checkpoint — Qwen3.5-4B (Q4_K_M, ~3 GB) from
-[ggml-org/Qwen3.5-4B-GGUF](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF)
-— into `~/.quoll/models/`, and every later run uses it automatically. Prefer
-your own Qwen3.5-family GGUF (e.g. BotPsy-0.8B or Qwen3.5-2B-Artemis)? Pass
+the default checkpoint — [quoll-2b](https://huggingface.co/kivlor/quoll-2b)
+(Q4_K_M, ~1.3 GB), a Qwen3.5-2B fine-tune trained on graded quoll tool-loop
+trajectories — into `~/.quoll/models/`, and every later run uses it
+automatically. Prefer your own Qwen3.5-family GGUF (e.g. BotPsy-0.8B or
+Qwen3.5-2B-Artemis)? Pass
 it with `-model`. The CLI checks the chat template and rejects checkpoints
 outside the supported family.
 
@@ -40,7 +42,10 @@ outside the supported family.
 
 Flags: `-root`, `-lib`, `-model`, `-max-steps`, `-max-tool`, `-max-tokens`,
 `-session`, `-thinking`, `-seed`, `-gpu`, `-daemon-idle`, `-no-daemon`,
-`-serve`, `-version`. Prompt comes from the
+`-serve`, `-version`. Thinking mode is off by default: the quoll-2b
+checkpoint is tuned for non-thinking mode, so `-thinking` exists to turn it
+back on (or to run other Qwen3.5-family checkpoints that benefit from it).
+Prompt comes from the
 trailing arguments or stdin (heredoc-friendly); with neither, quoll exits
 with an error instead of waiting for you to type one at a terminal. The
 model path can also come from `QUOLL_MODEL`.
@@ -74,7 +79,7 @@ prefill/decode token-rate line — with the daemon it is appended to
 
 ## Warm model daemon
 
-Loading ~3 GB of weights into llama.cpp dominates time-to-first-token, so a
+Loading ~1.3 GB of weights into llama.cpp dominates time-to-first-token, so a
 normal run no longer pays it: it connects to a warm-model daemon that stays
 resident between invocations and shares one loaded engine across every
 `quoll` call. The first run spawns it detached

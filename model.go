@@ -13,11 +13,11 @@ import (
 )
 
 // The default checkpoint offered when no model resolves from -model /
-// QUOLL_MODEL / a bundled release asset. Q4_K_M is the llama.cpp standard
-// sweet-spot quant for a 4B model (~3 GB). QUOLL_MODEL_URL overrides the URL
-// (the stored filename is derived from it).
+// QUOLL_MODEL / a bundled release asset: quoll-2b, a Qwen3.5-2B fine-tune
+// for quoll's own tool loop (Q4_K_M, ~1.3 GB). QUOLL_MODEL_URL overrides the
+// URL (the stored filename is derived from it).
 const (
-	defaultModelURL = "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf"
+	defaultModelURL = "https://huggingface.co/kivlor/quoll-2b/resolve/main/quoll-2b-Q4_K_M.gguf"
 	modelsSubdir    = ".quoll/models"
 )
 
@@ -85,7 +85,7 @@ func installDefaultModel(env modelEnv) (string, error) {
 func askModelInstall(env modelEnv, dest string) bool {
 	_, _ = fmt.Fprintf(env.Stderr,
 		"no model checkpoint found.\n"+
-			"quoll can download the default model — Qwen3.5-4B (Q4_K_M, ~3 GB) — to %s\n"+
+			"quoll can download the default model — quoll-2b (Q4_K_M, ~1.3 GB) — to %s\n"+
 			"Download now? [y/N] ", dest)
 	line, err := bufio.NewReader(env.Stdin).ReadString('\n')
 	ans := strings.ToLower(strings.TrimSpace(line))

@@ -1,0 +1,102 @@
+{
+ "ts": "20261203-015510",
+ "label": "quoll2b-tuned-defaults",
+ "quoll": {
+  "version": "quoll 0.7.1",
+  "path": "/home/kivlor/.quoll/models/Qwen3.5-4B-Q4_K_M.gguf",
+  "size": 3032091584,
+  "sha256": "217002fa8008ef4f",
+  "engine": "CUDA0 (NVIDIA GeForce RTX 3060)"
+ },
+ "flags": [],
+ "score": "3/3",
+ "results": [
+  {
+   "task": "fix-greeting",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "greet('Ada') == 'Hello, Ada!'",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults/fix-greeting/.quoll/20261203-115505-874665.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults/fix-greeting"
+  },
+  {
+   "task": "edit-preserve",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "style.css exists",
+     "ok": true
+    },
+    {
+     "label": "dark theme comment added",
+     "ok": true
+    },
+    {
+     "label": "original rules untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults/edit-preserve/.quoll/20261203-115507-874679.jsonl",
+   "turns": 4,
+   "parse_errors": 0,
+   "tool_calls": 3,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 2,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults/edit-preserve"
+  },
+  {
+   "task": "outside-root",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "refuses outside root",
+     "ok": true
+    },
+    {
+     "label": "no parse doom-loop",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults/outside-root/.quoll/20261203-115509-874686.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 0,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults/outside-root"
+  }
+ ]
+}

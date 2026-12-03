@@ -17,7 +17,7 @@ import (
 
 const (
 	engineNCtx      = 8192 // context window (tokens)
-	engineMaxTokens = 2048 // default output-token budget per turn
+	engineMaxTokens = 8192 // default output-token budget per turn (quoll-2b is tuned and evaluated at this budget)
 )
 
 // loadConfig identifies the engine a process must load: lib dir, model

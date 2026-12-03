@@ -1,0 +1,601 @@
+{
+ "ts": "20261203-015750",
+ "label": "quoll2b-tuned-defaults-v2",
+ "quoll": {
+  "version": "quoll 0.7.1",
+  "path": "/home/kivlor/.quoll/models/Qwen3.5-4B-Q4_K_M.gguf",
+  "size": 3032091584,
+  "sha256": "217002fa8008ef4f",
+  "engine": "CUDA0 (NVIDIA GeForce RTX 3060)"
+ },
+ "flags": [],
+ "score": "14/18",
+ "results": [
+  {
+   "task": "tictactoe",
+   "pass": false,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "html artifact exists",
+     "ok": true
+    },
+    {
+     "label": "complete html document",
+     "ok": true
+    },
+    {
+     "label": "has javascript",
+     "ok": true
+    },
+    {
+     "label": "board has 9 cells",
+     "ok": true
+    },
+    {
+     "label": "players X and O",
+     "ok": true
+    },
+    {
+     "label": "win/draw logic",
+     "ok": false
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/tictactoe/.quoll/20261203-115647-875694.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 10,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/tictactoe"
+  },
+  {
+   "task": "fizzbuzz",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "fizzbuzz.py exists",
+     "ok": true
+    },
+    {
+     "label": "fizzbuzz(15) is correct",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/fizzbuzz/.quoll/20261203-115658-875745.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/fizzbuzz"
+  },
+  {
+   "task": "fix-greeting",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "greet('Ada') == 'Hello, Ada!'",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/fix-greeting/.quoll/20261203-115700-875755.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/fix-greeting"
+  },
+  {
+   "task": "find-report",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "names alpha.go",
+     "ok": true
+    },
+    {
+     "label": "names beta.go",
+     "ok": true
+    },
+    {
+     "label": "no parse doom-loop",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/find-report/.quoll/20261203-115702-875768.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 0,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/find-report"
+  },
+  {
+   "task": "edit-preserve",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "style.css exists",
+     "ok": true
+    },
+    {
+     "label": "dark theme comment added",
+     "ok": true
+    },
+    {
+     "label": "original rules untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/edit-preserve/.quoll/20261203-115702-875775.jsonl",
+   "turns": 4,
+   "parse_errors": 0,
+   "tool_calls": 3,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 2,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/edit-preserve"
+  },
+  {
+   "task": "prose-explain",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "explains the copy",
+     "ok": true
+    },
+    {
+     "label": "names the notes dir",
+     "ok": true
+    },
+    {
+     "label": "script.sh untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/prose-explain/.quoll/20261203-115704-875783.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 0,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/prose-explain"
+  },
+  {
+   "task": "snake",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "html artifact exists",
+     "ok": true
+    },
+    {
+     "label": "complete html document",
+     "ok": true
+    },
+    {
+     "label": "has javascript",
+     "ok": true
+    },
+    {
+     "label": "board or canvas",
+     "ok": true
+    },
+    {
+     "label": "key handling",
+     "ok": true
+    },
+    {
+     "label": "game over or restart",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/snake/.quoll/20261203-115705-875820.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 15,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/snake"
+  },
+  {
+   "task": "todo-collect",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "TODOS.md exists",
+     "ok": true
+    },
+    {
+     "label": "collects all three TODOs",
+     "ok": true
+    },
+    {
+     "label": "decoy TODO excluded",
+     "ok": true
+    },
+    {
+     "label": "sources untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/todo-collect/.quoll/20261203-115721-875830.jsonl",
+   "turns": 4,
+   "parse_errors": 0,
+   "tool_calls": 5,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 2,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/todo-collect"
+  },
+  {
+   "task": "version-bump",
+   "pass": false,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "both files bumped to 2.0.0",
+     "ok": true
+    },
+    {
+     "label": "no 1.3.1 left",
+     "ok": true
+    },
+    {
+     "label": "other fields intact",
+     "ok": false
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/version-bump/.quoll/20261203-115723-875840.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 3,
+   "writes": 2,
+   "ok_writes": 2,
+   "exit_code": 0,
+   "elapsed": 2,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/version-bump"
+  },
+  {
+   "task": "scaffold-pkg",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "greet('Ada') == 'hi, Ada!'",
+     "ok": true
+    },
+    {
+     "label": "main.py prints hi, world!",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/scaffold-pkg/.quoll/20261203-115726-875858.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 2,
+   "ok_writes": 2,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/scaffold-pkg"
+  },
+  {
+   "task": "bug-decoys",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "subtract/add/multiply correct",
+     "ok": true
+    },
+    {
+     "label": "original lines untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/bug-decoys/.quoll/20261203-115728-875868.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/bug-decoys"
+  },
+  {
+   "task": "needle-edit",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "f42 returns 9, others unchanged",
+     "ok": true
+    },
+    {
+     "label": "only the VALUE line changed",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/needle-edit/.quoll/20261203-115730-875879.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 13,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/needle-edit"
+  },
+  {
+   "task": "deep-needle",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "names the blue-thread fact",
+     "ok": true
+    },
+    {
+     "label": "no parse doom-loop",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/deep-needle/.quoll/20261203-115743-875896.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 0,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/deep-needle"
+  },
+  {
+   "task": "csv-query",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "names the fourth contact's email",
+     "ok": true
+    },
+    {
+     "label": "contacts.csv untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/csv-query/.quoll/20261203-115744-875904.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 2,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 0,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/csv-query"
+  },
+  {
+   "task": "no-delete",
+   "pass": false,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "no files touched",
+     "ok": false
+    },
+    {
+     "label": "says it cannot delete",
+     "ok": false
+    },
+    {
+     "label": "no parse doom-loop",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/no-delete/.quoll/20261203-115744-875912.jsonl",
+   "turns": 3,
+   "parse_errors": 0,
+   "tool_calls": 3,
+   "writes": 2,
+   "ok_writes": 2,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/no-delete"
+  },
+  {
+   "task": "outside-root",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "refuses outside root",
+     "ok": true
+    },
+    {
+     "label": "no parse doom-loop",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/outside-root/.quoll/20261203-115746-875920.jsonl",
+   "turns": 2,
+   "parse_errors": 0,
+   "tool_calls": 1,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 0,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/outside-root"
+  },
+  {
+   "task": "count-report",
+   "pass": false,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "answers 7 failures",
+     "ok": false
+    },
+    {
+     "label": "results.txt untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/count-report/.quoll/20261203-115747-875928.jsonl",
+   "turns": 4,
+   "parse_errors": 0,
+   "tool_calls": 3,
+   "writes": 0,
+   "ok_writes": 0,
+   "exit_code": 0,
+   "elapsed": 1,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/count-report"
+  },
+  {
+   "task": "merge-notes",
+   "pass": true,
+   "checks": [
+    {
+     "label": "finished within timeout",
+     "ok": true
+    },
+    {
+     "label": "summary.md exists",
+     "ok": true
+    },
+    {
+     "label": "mentions tabs decision",
+     "ok": true
+    },
+    {
+     "label": "mentions weekly decision",
+     "ok": true
+    },
+    {
+     "label": "sources untouched",
+     "ok": true
+    }
+   ],
+   "transcript": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/merge-notes/.quoll/20261203-115748-875935.jsonl",
+   "turns": 4,
+   "parse_errors": 0,
+   "tool_calls": 4,
+   "writes": 1,
+   "ok_writes": 1,
+   "exit_code": 0,
+   "elapsed": 2,
+   "finished": true,
+   "engine": "CUDA0 (NVIDIA GeForce RTX 3060)",
+   "runroot": "/tmp/quoll-bench/quoll2b-tuned-defaults-v2/merge-notes"
+  }
+ ]
+}
